@@ -1,0 +1,74 @@
+# 開發規範
+
+## 模組系統
+
+專案目前使用 **CommonJS**（`require()` / `module.exports`），並延續 express-generator 產生的 ES5 風格（`var` 宣告、`function` 表達式）。新增程式碼時請與現有風格一致（例如 `routes/index.js`、`routes/test.js` 的寫法），除非使用者明確要求導入 ES Modules 或升級語法風格。`package.json` 未設定 `"type": "module"`，貿然使用 `import`/`export` 語法會導致執行期錯誤。
+
+## 命名規則對照表
+
+| 對象 | 規則 | 範例 |
+| --- | --- | --- |
+| 路由檔案 | 小寫、對應資源名稱、`routes/` 目錄下 | `routes/test.js` |
+| 路由掛載前綴 | 與檔名對應，於 `app.js` 用 `app.use('/前綴', xxxRouter)` 掛載 | `app.use('/test', testRouter)` |
+| View 檔案 | 小寫、`.jade` 副檔名、`views/` 目錄下 | `views/index.jade` |
+| 靜態資源 | `public/` 底下依類型分子目錄 | `public/stylesheets/style.css` |
+| 環境變數 | 全大寫、底線分隔 | `PORT` |
+
+尚未有資料庫層，因此表格/欄位、Model 類別等命名規則待該層加入時再補充。
+
+## 新增一個 API 路由的步驟
+
+1. 在 `routes/` 新增檔案，例如 `routes/foo.js`，內容遵循現有 `routes/index.js` 的結構（`express.Router()` + `module.exports = router`）。
+2. 在 `app.js` 頂部 `require` 該路由檔，並在路由掛載區塊加入 `app.use('/foo', fooRouter)`。掛載順序會影響何時被 404 handler 攔截，需放在 404 handler **之前**。
+3. 若該路由需要回傳 JSON，直接用 `res.json(...)`；若需要渲染頁面，在 `views/` 新增對應 `.jade` 檔並用 `res.render('foo', { ... })`。
+4. 更新 [ARCHITECTURE.md](./ARCHITECTURE.md) 的「API 路由總覽」表格。
+5. 若功能較完整，先依「計畫歸檔流程」（見下方）在 `docs/plans/draft/` 寫計畫。
+
+## 新增 Middleware 的步驟
+
+1. 若是全域 middleware（例如驗證、CORS），在 `app.js` 中以 `app.use(...)` 加入，注意插入位置——會影響其之後所有路由是否套用該邏輯。
+2. 若是單一路由專屬，直接作為 `router.get('/path', middlewareFn, handlerFn)` 的中間參數傳入。
+3. middleware 內若有例外情況需中斷請求，呼叫 `next(err)` 交由 `app.js` 底部的錯誤處理 middleware 統一處理，不要在各處自行 `res.status(...).send(...)`，以維持錯誤處理路徑一致。
+
+## 新增資料庫的步驟
+
+目前專案未串接任何資料庫。當需要加入時：
+
+1. 先在 `docs/plans/draft/` 撰寫計畫，明確記錄選型理由（例如 PostgreSQL vs MongoDB）與 schema 設計。
+2. 安裝對應套件（driver 或 ORM），於 `package.json` 的 `dependencies` 新增。
+3. 建立連線設定，透過環境變數管理連線字串（見下方「環境變數表」），不要寫死在程式碼中。
+4. 若使用 ORM/Migration 工具，記錄 migration 執行指令於 [README.md](./README.md) 的常用指令表。
+5. 完成後更新 [ARCHITECTURE.md](./ARCHITECTURE.md) 的「資料庫」章節，記錄每張表/collection 的欄位、型別、約束。
+
+## 環境變數表
+
+| 變數 | 用途 | 必要性 | 預設值 |
+| --- | --- | --- | --- |
+| `PORT` | HTTP server 監聽埠號（`bin/www` 讀取） | 選填 | `3000` |
+| `DEBUG` | 設為 `ya-resource-app:server` 可輸出啟動除錯訊息（`debug` 套件） | 選填 | 無輸出 |
+
+目前沒有 `.env` 檔案或 `dotenv` 套件，`PORT`/`DEBUG` 需直接在啟動指令前設定（例如 `PORT=4000 pnpm start`）。若之後環境變數增多（資料庫連線字串、API 金鑰等），應導入 `dotenv` 並建立 `.env.example`，同步在此表格更新。
+
+## JSDoc 格式說明
+
+目前程式碼**沒有** JSDoc 註解（express-generator 骨架未附）。新增函式時，若邏輯非顯而易見（例如涉及特定業務規則、非標準參數順序），建議採用以下格式，只在「為什麼」不明顯時才寫，不要重複描述函式名稱已表達的內容：
+
+```js
+/**
+ * @param {string} userId
+ * @param {number} amount - 以最小貨幣單位（分）計算，避免浮點數誤差
+ * @returns {Promise<Order>}
+ */
+async function createOrder(userId, amount) {
+  // ...
+}
+```
+
+## 計畫歸檔流程
+
+1. 計畫檔案命名格式：`YYYY-MM-DD-<feature-name>.md`，開發前先存放於 `docs/plans/draft/`。
+2. 計畫文件結構：User Story → Spec → Tasks。
+3. 功能完成後：移至 `docs/plans/archive/`。
+4. 更新 `docs/FEATURES.md` 和 `docs/CHANGELOG.md`。
+
+`docs/plans/draft/` 與 `docs/plans/archive/` 已加入 `.gitignore`，僅保存在本機，不會進版控。

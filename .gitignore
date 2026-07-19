@@ -28,3 +28,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# Local-only development plans (not version controlled)
+docs/plans/draft/
+docs/plans/archive/
