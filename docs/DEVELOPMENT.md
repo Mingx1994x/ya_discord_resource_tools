@@ -2,7 +2,21 @@
 
 ## 模組系統
 
-專案目前使用 **CommonJS**（`require()` / `module.exports`），並延續 express-generator 產生的 ES5 風格（`var` 宣告、`function` 表達式）。新增程式碼時請與現有風格一致（例如 `routes/index.js`、`routes/test.js` 的寫法），除非使用者明確要求導入 ES Modules 或升級語法風格。`package.json` 未設定 `"type": "module"`，貿然使用 `import`/`export` 語法會導致執行期錯誤。
+專案自 2026-07-21 起改用 **ES Modules**（`import` / `export`），`package.json` 已設定 `"type": "module"`。新增程式碼請使用 `import`/`export` 語法（例如 `routes/index.js`、`routes/test.js` 的寫法），相對路徑 import **必須帶副檔名**（例如 `import indexRouter from './routes/index.js'`，不能省略 `.js`，這是 Node.js ESM 的硬性規定，與 CommonJS 的 `require()` 不同）。
+
+變數宣告自 2026-07-21 起改用 **`const`**：不會重新賦值的變數一律用 `const`，只有需要重新賦值時才用 `let`；不再使用 `var`。函式風格仍維持 `function` 表達式，除非使用者明確要求升級為箭頭函式。
+
+`__dirname`/`__filename` 在 ESM 下不是全域變數，需要自行推導（見 `app.js`）：
+
+```js
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+```
+
+CommonJS-only 套件（例如 `debug`）在 ESM 下透過 default import 使用：`import Debug from 'debug'; const debug = Debug('namespace');`。
 
 ## 命名規則對照表
 
@@ -18,8 +32,8 @@
 
 ## 新增一個 API 路由的步驟
 
-1. 在 `routes/` 新增檔案，例如 `routes/foo.js`，內容遵循現有 `routes/index.js` 的結構（`express.Router()` + `module.exports = router`）。
-2. 在 `app.js` 頂部 `require` 該路由檔，並在路由掛載區塊加入 `app.use('/foo', fooRouter)`。掛載順序會影響何時被 404 handler 攔截，需放在 404 handler **之前**。
+1. 在 `routes/` 新增檔案，例如 `routes/foo.js`，內容遵循現有 `routes/index.js` 的結構（`express.Router()` + `export default router`）。
+2. 在 `app.js` 頂部 `import` 該路由檔（記得帶 `.js` 副檔名），並在路由掛載區塊加入 `app.use('/foo', fooRouter)`。掛載順序會影響何時被 404 handler 攔截，需放在 404 handler **之前**。
 3. 若該路由需要回傳 JSON，直接用 `res.json(...)`；若需要渲染頁面，在 `views/` 新增對應 `.jade` 檔並用 `res.render('foo', { ... })`。
 4. 更新 [ARCHITECTURE.md](./ARCHITECTURE.md) 的「API 路由總覽」表格。
 5. 若功能較完整，先依「計畫歸檔流程」（見下方）在 `docs/plans/draft/` 寫計畫。
