@@ -99,7 +99,7 @@ ya-resource-app-b2e/
 
 | 欄位 | 型別 | 約束 | 說明 |
 | --- | --- | --- | --- |
-| `id` | `Int` | `@id @default(autoincrement())` | 內部主鍵 |
+| `id` | `String` | `@id @default(uuid()) @db.Uuid` | 內部主鍵，UUID v4，由 Prisma Client 產生（非資料庫端 `dbgenerated`），欄位存成 Postgres 原生 `uuid` 型別 |
 | `discordId` | `String` | `@unique` | Discord snowflake（64-bit，超過 JS 安全整數範圍故存字串）；登入識別鍵，`upsert` 的 `where` 條件 |
 | `username` | `String` | - | Discord 使用者名稱，不加 unique（登入鍵是 `discordId`） |
 | `discriminator` | `String?` | nullable | 4 碼識別碼；Discord 帳號遷移後固定回傳 `"0"`，舊帳號回傳真實 4 碼 |
