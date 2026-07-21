@@ -27,8 +27,9 @@ CommonJS-only 套件（例如 `debug`）在 ESM 下透過 default import 使用�
 | View 檔案 | 小寫、`.jade` 副檔名、`views/` 目錄下 | `views/index.jade` |
 | 靜態資源 | `public/` 底下依類型分子目錄 | `public/stylesheets/style.css` |
 | 環境變數 | 全大寫、底線分隔 | `PORT` |
-
-尚未有資料庫層，因此表格/欄位、Model 類別等命名規則待該層加入時再補充。
+| Prisma model | PascalCase、單數 | `User` |
+| Prisma 欄位 | camelCase | `discordId`、`createdAt` |
+| `config/`／`lib/`／`middlewares/` 檔案 | 小寫或 camelCase，對應功能名稱 | `middlewares/requireAuth.js` |
 
 ## 新增一個 API 路由的步驟
 
@@ -44,15 +45,14 @@ CommonJS-only 套件（例如 `debug`）在 ESM 下透過 default import 使用�
 2. 若是單一路由專屬，直接作為 `router.get('/path', middlewareFn, handlerFn)` 的中間參數傳入。
 3. middleware 內若有例外情況需中斷請求，呼叫 `next(err)` 交由 `app.js` 底部的錯誤處理 middleware 統一處理，不要在各處自行 `res.status(...).send(...)`，以維持錯誤處理路徑一致。
 
-## 新增資料庫的步驟
+## 新增資料庫 model 的步驟
 
-目前專案未串接任何資料庫。當需要加入時：
+資料庫已串接 PostgreSQL + Prisma（見 [ARCHITECTURE.md](./ARCHITECTURE.md#資料庫)）。新增 model 時：
 
-1. 先在 `docs/plans/draft/` 撰寫計畫，明確記錄選型理由（例如 PostgreSQL vs MongoDB）與 schema 設計。
-2. 安裝對應套件（driver 或 ORM），於 `package.json` 的 `dependencies` 新增。
-3. 建立連線設定，透過環境變數管理連線字串（見下方「環境變數表」），不要寫死在程式碼中。
-4. 若使用 ORM/Migration 工具，記錄 migration 執行指令於 [README.md](./README.md) 的常用指令表。
-5. 完成後更新 [ARCHITECTURE.md](./ARCHITECTURE.md) 的「資料庫」章節，記錄每張表/collection 的欄位、型別、約束。
+1. 在 `prisma/schema.prisma` 新增／修改 model 定義。
+2. 執行 `pnpm exec prisma migrate dev --name <描述性名稱>` 產生並套用 migration（本機需要可連線的 PostgreSQL）。
+3. `prisma/migrations/` 底下新產生的檔案需進版控。
+4. 完成後更新 [ARCHITECTURE.md](./ARCHITECTURE.md) 的「資料庫」章節，記錄新增/異動的欄位、型別、約束。
 
 ## 環境變數表
 
@@ -60,8 +60,15 @@ CommonJS-only 套件（例如 `debug`）在 ESM 下透過 default import 使用�
 | --- | --- | --- | --- |
 | `PORT` | HTTP server 監聽埠號（`bin/www` 讀取） | 選填 | `3000` |
 | `DEBUG` | 設為 `ya-resource-app:server` 可輸出啟動除錯訊息（`debug` 套件） | 選填 | 無輸出 |
+| `NODE_ENV` | 控制 cookie flags、Express env、錯誤詳細度；`development`／`production` | production 環境必填（Render 不會自動設定，需手動於 dashboard 加上） | `development` |
+| `DATABASE_URL` | PostgreSQL 連線字串，Prisma 讀取 | 必填 | 無 |
+| `DISCORD_CLIENT_ID` | Discord OAuth2 app client id | 必填 | 無 |
+| `DISCORD_CLIENT_SECRET` | Discord OAuth2 app client secret | 必填 | 無 |
+| `DISCORD_CALLBACK_URL` | 註冊在 Discord Developer Portal 的 callback URL | 必填 | 無 |
+| `JWT_SECRET` | JWT 簽章密鑰 | 必填 | 無 |
+| `JWT_EXPIRES_IN` | JWT 有效期（`jsonwebtoken` 的 `expiresIn` 格式） | 選填 | `7d` |
 
-目前沒有 `.env` 檔案或 `dotenv` 套件，`PORT`/`DEBUG` 需直接在啟動指令前設定（例如 `PORT=4000 pnpm start`）。若之後環境變數增多（資料庫連線字串、API 金鑰等），應導入 `dotenv` 並建立 `.env.example`，同步在此表格更新。
+`.env.example` 記錄上述變數的 placeholder，本機開發時複製為 `.env`（已被根目錄 `.gitignore` 排除，不進版控）。`app.js` 第一行 `import 'dotenv/config'` 會自動載入 `.env`。
 
 ## JSDoc 格式說明
 

@@ -29,8 +29,13 @@ ya-resource-app/
 | Cookie 解析 | cookie-parser | ~1.4.4 |
 | 錯誤處理 | http-errors | ~1.6.3 |
 | 除錯輸出 | debug | ~2.6.9 |
+| 資料庫 | PostgreSQL | - |
+| ORM | Prisma | ^6.19.3 |
+| 認證（第三方登入） | passport + passport-discord-auth | ^0.7.0 / ^1.2.0 |
+| 登入狀態 | JWT（httpOnly cookie） | jsonwebtoken ^9.0.3 |
+| 環境變數管理 | dotenv | ^17.4.2 |
 
-目前**沒有**：資料庫、ORM、認證機制（JWT/Session）、測試框架、Linter、TypeScript、環境變數管理套件（如 dotenv）。這些都是後續依實際開發目標決定的技術選型，尚未動工。
+目前**沒有**：測試框架、Linter、TypeScript。這些是後續依實際開發目標決定的技術選型，尚未動工。
 
 ### 前端（ya-resource-app-f2e）
 
@@ -40,7 +45,10 @@ ya-resource-app/
 
 ```bash
 cd ya-resource-app-b2e
+cp .env.example .env   # 填入 DISCORD_CLIENT_ID/SECRET、JWT_SECRET 等變數（DATABASE_URL 預設值已對齊 docker-compose.yml）
+docker compose up -d   # 啟動本機 PostgreSQL（需要 Docker Desktop 已啟動）
 pnpm install
+pnpm exec prisma migrate dev --name init_user   # 首次執行，建立資料表
 pnpm start
 ```
 
@@ -51,12 +59,20 @@ curl http://localhost:3000/        # 回傳 Jade 渲染的首頁（HTML）
 curl http://localhost:3000/test    # 回傳純文字 "respond with a resource"
 ```
 
+Discord 登入流程需在瀏覽器開啟 `http://localhost:3000/auth/discord` 手動測試（見 [ARCHITECTURE.md](./ARCHITECTURE.md#認證與授權機制)）。
+
 ## 常用指令
 
 | 指令 | 說明 |
 | --- | --- |
-| `pnpm install` | 安裝相依套件 |
+| `pnpm install` | 安裝相依套件（`postinstall` 會自動執行 `prisma generate`） |
 | `pnpm start` | 啟動伺服器（`node ./bin/www`） |
+| `pnpm exec prisma generate` | 依 `prisma/schema.prisma` 產生 Prisma Client |
+| `pnpm exec prisma migrate dev --name <name>` | 本機開發：建立並套用新 migration |
+| `pnpm exec prisma migrate deploy` | 正式環境：套用既有 migration（不產生新 migration） |
+| `pnpm exec prisma studio` | 開啟資料庫瀏覽 GUI（`http://localhost:5555`） |
+| `docker compose up -d` | 啟動本機 PostgreSQL（`docker-compose.yml`，資料存於 named volume `pgdata`） |
+| `docker compose down` | 停止本機 PostgreSQL（不加 `-v` 的話 volume 資料仍保留） |
 
 ## 文件索引
 

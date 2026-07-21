@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added
+
+- 新增 Discord OAuth2 第三方登入（`ya-resource-app-b2e`）：
+  - 新增 PostgreSQL + Prisma（`prisma/schema.prisma` 定義 `User` model：`discordId`、`username`、`discriminator`、`globalName`、`avatar`、`email` 等欄位）。
+  - 新增 `config/passport.js`：註冊 `passport-discord-auth` strategy，並自訂以短效 cookie（`discord_oauth_state`）實作的 OAuth2 CSRF `state` store/verify（因專案不使用 `express-session`，無法用套件預設的 session-based state store）。
+  - 新增 `lib/jwt.js`（JWT sign/verify + cookie 選項）、`lib/prisma.js`（PrismaClient 單例）、`middlewares/requireAuth.js`（JWT cookie 驗證 middleware）。
+  - 新增 `routes/auth.js`：`GET /auth/discord`、`GET /auth/discord/callback`、`GET /auth/logout`、`GET /auth/me`。
+  - `app.js` 新增 `dotenv/config` 載入、`passport.initialize()` middleware、掛載 `authRouter` 於 `/auth`。
+  - 新增依賴：`dotenv`、`jsonwebtoken`、`passport`、`passport-discord-auth`、`prisma`（釘選 6.x，非最新 7.x）、`@prisma/client`；`package.json` 新增 `postinstall: prisma generate`。
+  - 新增 `.env.example`。
+  - 新增 `docker-compose.yml`：本機 PostgreSQL（`postgres:16-alpine`，named volume `pgdata` 持久化），`.env.example` 的 `DATABASE_URL` 預設值已對齊此設定。
+  - `ARCHITECTURE.md` 新增「部署（Render）」章節：Build/Start/Pre-Deploy Command、需手動設定的環境變數、Render Postgres（managed 服務）與本機 `docker-compose.yml` 的關係（兩者互不相干，僅透過 `DATABASE_URL` 環境變數切換）。
+- 建立 `docs/notes/`（本機開發備註，不進版控）：`session-vs-jwt.md`、`oauth-manual-vs-passport.md`、`discord-developer-portal-setup.md`、`prisma-postgres-docker.md`。
+- 建立 `.claude/skills/commit/`（本機專用，不進版控）：專案 commit message 規範（gitmoji + 英文 type(scope) + 中文標題）。
+
 ### Changed
 
 - `ya-resource-app-b2e` 由 CommonJS 改為 **ES Modules**：`package.json` 新增 `"type": "module"`，`app.js`、`bin/www`、`routes/index.js`、`routes/test.js` 改用 `import`/`export` 語法；`app.js` 改用 `fileURLToPath(import.meta.url)` 推導 `__dirname`（ESM 下無此全域變數）。

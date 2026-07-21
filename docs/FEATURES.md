@@ -1,6 +1,6 @@
 # 功能清單
 
-專案目前仍是 express-generator 產生的初始骨架，尚未開發任何實際業務功能。以下記錄目前存在的兩個 placeholder 端點，供後續替換/擴充時參考現況。
+專案骨架仍是 express-generator 產生，另外實作了 Discord OAuth 第三方登入。以下記錄各功能的行為描述，供後續替換/擴充時參考現況。
 
 ## 首頁（`GET /`）— 已完成（scaffold placeholder）
 
@@ -18,12 +18,41 @@
 - **錯誤情境**：無任何錯誤處理邏輯，因為沒有可能失敗的操作。
 - **後續**：這是 express-generator 預設 `users` 路由改名而來的殘留範例端點，不對應任何實際「使用者」或「測試」邏輯，未來若不需要應直接移除或替換為真正的功能路由。
 
+## Discord OAuth 登入 — 已完成
+
+- **檔案**：`routes/auth.js` + `config/passport.js` + `lib/jwt.js` + `lib/prisma.js` + `middlewares/requireAuth.js` + `prisma/schema.prisma`
+- **技術選型**：PostgreSQL + Prisma、passport + passport-discord-auth、JWT（httpOnly cookie，不使用 `passport.session()`）。選型討論筆記：[`docs/notes/session-vs-jwt.md`](./notes/session-vs-jwt.md)、[`docs/notes/oauth-manual-vs-passport.md`](./notes/oauth-manual-vs-passport.md)（僅本機保存，不進版控）。
+
+### `GET /auth/discord`
+
+- **行為**：無查詢參數、無 request body。呼叫 `passport.authenticate('discord', { session: false })`，導向 Discord OAuth2 授權頁；同時設定 `discord_oauth_state` cookie（隨機值，5 分鐘過期，`httpOnly`），供 callback 驗證 CSRF `state`。
+- **回應格式**：`302` 重新導向，`Location` 指向 `https://discord.com/api/oauth2/authorize?...`。
+- **錯誤情境**：`DISCORD_CLIENT_ID`／`DISCORD_CLIENT_SECRET` 未設定時，導向的 URL 會帶入空值，Discord 端會回應錯誤（不是本服務主動偵測）。
+
+### `GET /auth/discord/callback`
+
+- **行為**：無查詢參數（由 Discord 帶 `code`／`state`）。`passport.authenticate('discord', { session: false, failureRedirect: '/' })` 驗證 `state`（比對 `discord_oauth_state` cookie）、用 `code` 換 access token、取得 Discord profile，接著在 verify callback 內以 `discordId` 為鍵 `upsert` `User` 資料表。成功後簽發 JWT（payload：`{ sub, discordId, username }`）寫入 `token` cookie，導向 `/auth/me`。
+- **回應格式**：`302` 重新導向。
+- **錯誤情境**：`state` 不符或 cookie 遺失 → passport 驗證失敗 → `failureRedirect: '/'`（導回首頁，不會有明確錯誤訊息，屬已知限制）；Discord 回傳的 code 交換失敗、或 Prisma upsert 失敗 → `next(err)` 交由共用錯誤 middleware 處理。
+
+### `GET /auth/logout`
+
+- **行為**：無查詢參數、無 request body。清除 `token` cookie。
+- **回應格式**：JSON `{ "success": true }`。
+- **錯誤情境**：無（冪等操作，即使原本沒有登入也會回傳成功）。
+
+### `GET /auth/me`
+
+- **行為**：無查詢參數、無 request body。需帶有效 `token` cookie；`middlewares/requireAuth.js` 驗證通過後，依 JWT payload 的 `sub`（`User.id`）查詢 Postgres，回傳完整使用者資料（重查資料庫而非直接回傳 JWT payload，用於同時驗證「JWT 有效」與「資料庫有寫入」）。
+- **回應格式**：JSON `{ "user": { "id", "discordId", "username", "discriminator", "globalName", "avatar", "email", "createdAt", "updatedAt" } }`。
+- **錯誤情境**：無 `token` cookie 或 token 無效/過期 → `401`（**已知限制**：因目前無統一 JSON 錯誤格式，會渲染 HTML 版 `views/error.jade`，而非 JSON）；JWT 有效但對應使用者已被刪除 → `404`。
+
 ## 尚未開發
 
-- 使用者系統（註冊/登入/認證）
-- 資料庫串接與任一資料模型
-- 任何形式的 API-first JSON 端點與統一回應格式
+- 資料庫串接目前僅有 `User` 一張表，其餘業務資料模型待開發
+- 任何形式的統一 API 回應格式（`/auth/*` 走 JSON、`/`／`/test` 走 HTML／純文字，格式不一致，見 [ARCHITECTURE.md](./ARCHITECTURE.md#api-路由總覽)）
 - 測試（單元/整合）
 - 錯誤碼規範（目前錯誤處理僅依賴 `http-errors` 產生的通用 status/message，無自訂錯誤碼）
+- `f2e` 前端尚未初始化，目前僅能透過瀏覽器直接造訪 `/auth/discord` 手動驗證登入流程
 
 待與使用者確認具體開發目標後，此文件會逐步補齊實際功能的行為描述、查詢參數、必填欄位、業務邏輯與錯誤情境。
