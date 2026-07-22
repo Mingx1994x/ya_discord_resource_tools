@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import createError from 'http-errors';
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import cors from 'cors';
 import logger from 'morgan';
 import passport from './config/passport.js';
 
@@ -21,7 +22,10 @@ const app = express();
 app.set('views', path.join(__dirname, 'views'));
 app.set('view engine', 'jade');
 
+const frontendOrigin = new URL(process.env.REDIRECT_URL).origin;
+
 app.use(logger('dev'));
+app.use(cors({ origin: frontendOrigin, credentials: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
