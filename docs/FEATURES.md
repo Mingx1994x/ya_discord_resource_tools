@@ -31,7 +31,7 @@
 
 ### `GET /auth/discord/callback`
 
-- **行為**：無查詢參數（由 Discord 帶 `code`／`state`）。`passport.authenticate('discord', { session: false, failureRedirect: '/' })` 驗證 `state`（比對 `discord_oauth_state` cookie）、用 `code` 換 access token、取得 Discord profile，接著在 verify callback 內以 `discordId` 為鍵 `upsert` `User` 資料表。成功後簽發 JWT（payload：`{ sub, discordId, username }`）寫入 `token` cookie，導向 `/auth/me`。
+- **行為**：無查詢參數（由 Discord 帶 `code`／`state`）。`passport.authenticate('discord', { session: false, failureRedirect: '/' })` 驗證 `state`（比對 `discord_oauth_state` cookie）、用 `code` 換 access token、取得 Discord profile，接著在 verify callback 內以 `discordId` 為鍵 `upsert` `User` 資料表。成功後簽發 JWT（payload：`{ sub, discordId, username }`）寫入 `token` cookie，導向 `REDIRECT_URL`（前端頁面，例如 `/gifs`）。
 - **回應格式**：`302` 重新導向。
 - **錯誤情境**：`state` 不符或 cookie 遺失 → passport 驗證失敗 → `failureRedirect: '/'`（導回首頁，不會有明確錯誤訊息，屬已知限制）；Discord 回傳的 code 交換失敗、或 Prisma upsert 失敗 → `next(err)` 交由共用錯誤 middleware 處理。
 
@@ -53,6 +53,6 @@
 - 任何形式的統一 API 回應格式（`/auth/*` 走 JSON、`/`／`/test` 走 HTML／純文字，格式不一致，見 [ARCHITECTURE.md](./ARCHITECTURE.md#api-路由總覽)）
 - 測試（單元/整合）
 - 錯誤碼規範（目前錯誤處理僅依賴 `http-errors` 產生的通用 status/message，無自訂錯誤碼）
-- `f2e` 前端尚未初始化，目前僅能透過瀏覽器直接造訪 `/auth/discord` 手動驗證登入流程
+- `f2e` 前端尚未初始化，目前僅能透過瀏覽器直接造訪 `/auth/discord` 手動驗證登入流程（`app.js` 已加上 CORS 設定，前端建置後可直接用 `fetch(..., { credentials: 'include' })` 跨網域呼叫 `/auth/*`，見 [ARCHITECTURE.md](./ARCHITECTURE.md#認證與授權機制)）
 
 待與使用者確認具體開發目標後，此文件會逐步補齊實際功能的行為描述、查詢參數、必填欄位、業務邏輯與錯誤情境。

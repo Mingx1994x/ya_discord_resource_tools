@@ -49,16 +49,17 @@ ya-resource-app-b2e/
 `app.js` 內的 middleware 掛載順序（此順序即實際執行順序，影響行為）：
 
 1. `morgan('dev')` — 每個請求印出方法/路徑/狀態碼/耗時
-2. `express.json()` — 解析 `application/json` request body
-3. `express.urlencoded({ extended: false })` — 解析 `application/x-www-form-urlencoded` body
-4. `cookieParser()` — 解析 Cookie 到 `req.cookies`
-5. `passport.initialize()` — 初始化 passport（不使用 `passport.session()`，登入狀態改用 JWT，見下方「認證與授權機制」）
-6. `express.static(public/)` — 提供 `public/` 底下的靜態檔案（優先於後續路由）
-7. `indexRouter`（掛載於 `/`）
-8. `testRouter`（掛載於 `/test`）
-9. `authRouter`（掛載於 `/auth`）
-10. 404 handler — 任何未被上述路由攔截的請求，透過 `http-errors` 產生 404 並丟給錯誤處理 middleware
-11. 錯誤處理 middleware — 開發模式（`app.get('env') === 'development'`）下會把完整 error 物件傳給 view，否則只給空物件；一律渲染 `views/error.jade`
+2. `cors({ origin: frontendOrigin, credentials: true })` — 允許前端跨網域帶 cookie 呼叫 API，`frontendOrigin` 由 `new URL(process.env.REDIRECT_URL).origin` 解析而來（見下方「認證與授權機制」）
+3. `express.json()` — 解析 `application/json` request body
+4. `express.urlencoded({ extended: false })` — 解析 `application/x-www-form-urlencoded` body
+5. `cookieParser()` — 解析 Cookie 到 `req.cookies`
+6. `passport.initialize()` — 初始化 passport（不使用 `passport.session()`，登入狀態改用 JWT，見下方「認證與授權機制」）
+7. `express.static(public/)` — 提供 `public/` 底下的靜態檔案（優先於後續路由）
+8. `indexRouter`（掛載於 `/`）
+9. `testRouter`（掛載於 `/test`）
+10. `authRouter`（掛載於 `/auth`）
+11. 404 handler — 任何未被上述路由攔截的請求，透過 `http-errors` 產生 404 並丟給錯誤處理 middleware
+12. 錯誤處理 middleware — 開發模式（`app.get('env') === 'development'`）下會把完整 error 物件傳給 view，否則只給空物件；一律渲染 `views/error.jade`
 
 ## API 路由總覽
 
@@ -67,7 +68,7 @@ ya-resource-app-b2e/
 | `/` | `routes/index.js` | GET | 無 | 渲染 `views/index.jade`，傳入 `{ title: 'Express' }`，回傳 HTML |
 | `/test` | `routes/test.js` | GET | 無 | 直接 `res.send('respond with a resource')`，回傳純文字（`Content-Type: text/html`，非 JSON） |
 | `/auth/discord` | `routes/auth.js` | GET | 無 | 導向 Discord OAuth2 授權頁（`passport.authenticate('discord', { session: false })`），同時設定短效 `discord_oauth_state` cookie（CSRF 防護，見下方） |
-| `/auth/discord/callback` | `routes/auth.js` | GET | 無 | Discord 導回；驗證 `state`、換 access token、upsert `User`、簽發 JWT 寫入 `token` cookie，最後導向 `/auth/me` |
+| `/auth/discord/callback` | `routes/auth.js` | GET | 無 | Discord 導回；驗證 `state`、換 access token、upsert `User`、簽發 JWT 寫入 `token` cookie，最後導向 `REDIRECT_URL`（前端頁面） |
 | `/auth/logout` | `routes/auth.js` | GET | 無 | 清除 `token` cookie，回傳 `{ success: true }` |
 | `/auth/me` | `routes/auth.js` | GET | 需要有效 `token` cookie | 依 JWT payload 的 `sub`（User.id）重查 Postgres，回傳 `{ user: {...} }`；未登入回傳 401（HTML 錯誤頁，見下方已知限制） |
 
@@ -90,6 +91,7 @@ ya-resource-app-b2e/
   **注意**：Render 不會自動設定 `NODE_ENV`，正式環境需手動於 Render dashboard 設定 `NODE_ENV=production`，否則會套用開發模式的 cookie flags（且會連帶讓錯誤處理 middleware 洩漏完整 stack trace）。
 - **CSRF `state` 防護**：`passport-discord-auth` 底層是 `passport-oauth2`，預設不會自動處理 OAuth2 的 `state` 參數；標準做法（`state: true`）預設又需要 `express-session`（`req.session`），本專案刻意不用 session。因此 `config/passport.js` 自訂了一個以短效 cookie（`discord_oauth_state`，5 分鐘過期，`httpOnly`）儲存/驗證 `state` 值的 `store`/`verify`，取得同等的 CSRF 防護且不需引入 `express-session`。
 - **受保護路由**：目前僅 `/auth/me`，透過 `middlewares/requireAuth.js` 驗證 `token` cookie 並將解碼後的 payload 設進 `req.user`；驗證失敗一律 `next(createError(401))`。之後其他路由要求登入時，直接掛上 `requireAuth` middleware 即可。
+- **CORS**：`app.js` 用 `cors` 套件全域掛載（`app.use(cors({ origin: frontendOrigin, credentials: true }))`），允許的 origin 從 `new URL(process.env.REDIRECT_URL).origin` 解析而來——不另外新增 CORS 專用環境變數，因為 `REDIRECT_URL` 本來就是前端網址，兩者必然一致，用同一個值可避免部署新環境時忘記同步兩個變數。`credentials: true` 是必要的，否則瀏覽器不會在跨網域 `fetch` 請求上夾帶 `token` cookie。**已知限制**：目前只支援單一 origin；若未來需要同時允許多個前端來源（例如 Render preview URL），`origin` 選項需從靜態字串改成檢查 allow-list 的函式。**附帶效果**：`REDIRECT_URL` 未設定時，app 會在啟動時就直接噴錯（`new URL(undefined)` 丟例外），而不是等到有人登入才在 callback 出錯。
 
 ## 資料庫
 
@@ -136,6 +138,6 @@ ya-resource-app-b2e/
 - **Start Command**：`pnpm start`（`node ./bin/www`）。
 - **Pre-Deploy Command**：`pnpm exec prisma migrate deploy`（Render 專屬欄位，會在新版本接流量前執行，套用 `prisma/migrations/` 裡已進版控的 migration）。
 - **資料庫**：另建一個獨立的 **Render Postgres**（managed 服務，Render 自己維運備份/連線池），**不是**自己在 Render 上用 Docker 起 Postgres。`DATABASE_URL` 設為該 Postgres 的 **Internal Database URL**（同 region 私有網路，不需對外開放）。
-- **需在 Render dashboard 手動設定的環境變數**：`NODE_ENV=production`（Render **不會自動設定**，見上方「認證與授權機制」的 cookie flags 說明）、`DATABASE_URL`、`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`DISCORD_CALLBACK_URL`（改為 Render 服務的 `onrender.com` 網址，且需回頭在 Discord Developer Portal 的 Redirects 補登記）、`JWT_SECRET`、`JWT_EXPIRES_IN`。
+- **需在 Render dashboard 手動設定的環境變數**：`NODE_ENV=production`（Render **不會自動設定**，見上方「認證與授權機制」的 cookie flags 說明）、`DATABASE_URL`、`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`DISCORD_CALLBACK_URL`（改為 Render 服務的 `onrender.com` 網址，且需回頭在 Discord Developer Portal 的 Redirects 補登記）、`JWT_SECRET`、`JWT_EXPIRES_IN`、`REDIRECT_URL`（改為 `f2e` 部署後的實際網址；因為 CORS 允許的 origin 是從這個值解析出來的，改這一個變數會同時修正登入後導向與 CORS 允許來源，兩者不會不同步）。
 
 **`docker-compose.yml` 與此部署流程無關**：它只是本機開發用來起一個本機 Postgres 的工具，Render 不會讀取也不會執行它。本機與 Render 兩邊之所以能共用同一份 Prisma schema／程式碼，是因為連線字串完全透過 `DATABASE_URL` 環境變數注入，從未寫死在程式碼或 compose 設定裡——本機接 `docker-compose.yml` 起的 Postgres，Render 接 Render Postgres，程式碼本身不需要因為部署環境而改動。

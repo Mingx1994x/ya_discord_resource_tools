@@ -4,6 +4,7 @@
 
 ### Added
 
+- 新增 CORS 設定（`ya-resource-app-b2e`）：`app.js` 新增 `cors` middleware（`dependencies`），允許的 origin 由 `new URL(process.env.REDIRECT_URL).origin` 解析而來、`credentials: true`，讓前端未來可用 `fetch(..., { credentials: 'include' })` 跨網域呼叫 `/auth/*` 並帶上 `token` cookie。手動用 claude-in-chrome 驗證：走完 Discord 登入後，在前端頁面 context 呼叫 `/auth/me` 成功取回使用者 JSON（先前無 CORS 設定時會被瀏覽器擋下）。
 - 新增 Discord OAuth2 第三方登入（`ya-resource-app-b2e`）：
   - 新增 PostgreSQL + Prisma（`prisma/schema.prisma` 定義 `User` model：`discordId`、`username`、`discriminator`、`globalName`、`avatar`、`email` 等欄位）。
   - 新增 `config/passport.js`：註冊 `passport-discord-auth` strategy，並自訂以短效 cookie（`discord_oauth_state`）實作的 OAuth2 CSRF `state` store/verify（因專案不使用 `express-session`，無法用套件預設的 session-based state store）。
@@ -19,6 +20,7 @@
 
 ### Changed
 
+- `routes/auth.js` 的 `/auth/discord/callback` 登入成功後導向目標，由固定的 `/auth/me` 改為 `process.env.REDIRECT_URL`（前端頁面，例如 `/gifs`），並新增對應的 `.env.example` 說明；`ARCHITECTURE.md`／`FEATURES.md` 同步更新。
 - `User.id` 由 `Int @default(autoincrement())` 改為 `String @default(uuid()) @db.Uuid`：改用 Prisma 內建 UUID v4 產生器（應用程式端產生，非資料庫端 `dbgenerated`），欄位存成 Postgres 原生 `uuid` 型別。因型別變更無自然轉換規則，本機 dev DB 執行 migration 前已清空既有測試資料（`prisma/migrations/20260721130916_change_user_id_to_uuid`）。
 - `ya-resource-app-b2e` 由 CommonJS 改為 **ES Modules**：`package.json` 新增 `"type": "module"`，`app.js`、`bin/www`、`routes/index.js`、`routes/test.js` 改用 `import`/`export` 語法；`app.js` 改用 `fileURLToPath(import.meta.url)` 推導 `__dirname`（ESM 下無此全域變數）。
 - 同批次將既有 `var` 宣告全數改為 `const`（`app.js`、`bin/www`、`routes/index.js`、`routes/test.js`）；函式風格（`function` 表達式）不變。
