@@ -19,7 +19,7 @@ router.get('/discord/callback',
         username: req.user.username
       });
       res.cookie(COOKIE_NAME, token, getCookieOptions());
-      res.redirect('/auth/me');
+      res.redirect(process.env.REDIRECT_URL);
     } catch (err) {
       next(err);
     }
