@@ -17,12 +17,14 @@ ya-resource-app-b2e/
 ├── middlewares/
 │   └── requireAuth.js            # 驗證 JWT cookie，設定 req.user，失敗則 next(createError(401))
 ├── prisma/
-│   ├── schema.prisma              # User model 定義
+│   ├── schema.prisma              # User / Gif / Category / GifFavorite model 定義
 │   └── migrations/                # `prisma migrate dev` 產生，進版控
 ├── routes/
 │   ├── index.js                 # 掛載於 "/"，回傳 Jade 渲染的首頁
 │   ├── test.js                  # 掛載於 "/test"，回傳純文字（express-generator 預設 users route 改名而來）
-│   └── auth.js                  # 掛載於 "/auth"，Discord OAuth 登入/登出/使用者資訊
+│   ├── auth.js                  # 掛載於 "/auth"，Discord OAuth 登入/登出/使用者資訊
+│   ├── gifs.js                  # 掛載於 "/gifs"，個人 GIF 收藏庫 CRUD（Phase 1）
+│   └── categories.js            # 掛載於 "/categories"，列出目前使用者的分類
 ├── views/
 │   ├── layout.jade               # 共用 HTML layout，定義 <head> 與 block content
 │   ├── index.jade                # 首頁內容，extends layout
@@ -60,8 +62,10 @@ ya-resource-app-b2e/
 8. `indexRouter`（掛載於 `/`）
 9. `testRouter`（掛載於 `/test`）
 10. `authRouter`（掛載於 `/auth`）
-11. 404 handler — 任何未被上述路由攔截的請求，透過 `http-errors` 產生帶有訊息的 404（`createError(404, 'Route not found')`）並丟給錯誤處理 middleware
-12. 錯誤處理 middleware — 唯一一個，全域適用（`/`、`/test`、`/auth/*` 皆共用）；依 `err.status`（或 `err.statusCode`，兩者由 `createError` 一律設成同值，缺省時預設 `500`）判斷是 4xx 還是 5xx，一律回傳 JSON `{ status: "failed" | "error", message }`（見下方「API 路由總覽」的統一回應格式說明），不再渲染 `views/error.jade`；5xx 會先 `console.error(err)` 記錄完整錯誤，且開發模式（`app.get('env') === 'development'`）才會把 `err.message` 原文放進回應，否則回傳固定文字 `"Internal Server Error"`
+11. `gifsRouter`（掛載於 `/gifs`）
+12. `categoriesRouter`（掛載於 `/categories`）
+13. 404 handler — 任何未被上述路由攔截的請求，透過 `http-errors` 產生帶有訊息的 404（`createError(404, 'Route not found')`）並丟給錯誤處理 middleware
+14. 錯誤處理 middleware — 唯一一個，全域適用（`/`、`/test`、`/auth/*`、`/gifs`、`/categories` 皆共用）；依 `err.status`（或 `err.statusCode`，兩者由 `createError` 一律設成同值，缺省時預設 `500`）判斷是 4xx 還是 5xx，一律回傳 JSON `{ status: "failed" | "error", message }`（見下方「API 路由總覽」的統一回應格式說明），不再渲染 `views/error.jade`；5xx 會先 `console.error(err)` 記錄完整錯誤，且開發模式（`app.get('env') === 'development'`）才會把 `err.message` 原文放進回應，否則回傳固定文字 `"Internal Server Error"`
 
 ## API 路由總覽
 
@@ -73,8 +77,15 @@ ya-resource-app-b2e/
 | `/auth/discord/callback` | `routes/auth.js` | GET | 無 | Discord 導回；驗證 `state`、換 access token、upsert `User`、簽發 JWT 寫入 `token` cookie，最後導向 `REDIRECT_URL`（前端頁面） |
 | `/auth/logout` | `routes/auth.js` | GET | 無 | 清除 `token` cookie，回傳 `{ status: "success" }` |
 | `/auth/me` | `routes/auth.js` | GET | 需要有效 `token` cookie | 依 JWT payload 的 `sub`（User.id）重查 Postgres，回傳 `{ status: "success", data: { user: {...} } }`；未登入回傳 401 JSON `{ status: "failed", message: "Not authenticated" }` |
+| `/gifs` | `routes/gifs.js` | POST | 需要 | 建立一支 Gif，同一 transaction 內自動生成建立者的 `GifFavorite`（含初始 `categories`，依名稱 upsert），回傳 `201` |
+| `/gifs` | `routes/gifs.js` | GET | 需要 | 列出目前使用者的收藏庫（`GifFavorite` join `Gif` + `Category`），支援 `?category=<name>` 篩選，依 `addedAt` 新到舊排序 |
+| `/gifs/:id` | `routes/gifs.js` | GET | 需要 | 取得單一 Gif（`:id` 為 `Gif.id`），須為目前使用者收藏庫內的項目，否則 `404` |
+| `/gifs/:id` | `routes/gifs.js` | PATCH | 需要 | 更新 `name`/`gifUrl`/`isPublished`（只更新有帶的欄位）；若帶 `categories` 則整批取代（非增量）；僅建立者可操作，否則 `403`；`isBlocked` 不可透過此端點修改 |
+| `/gifs/:id` | `routes/gifs.js` | DELETE | 需要 | 刪除 Gif，僅建立者可操作（否則 `403`），cascade 刪除對應 `GifFavorite` 與分類關聯，`Category` 本身保留 |
+| `/categories` | `routes/categories.js` | GET | 需要 | 列出目前使用者名下所有分類 |
+| `/categories/:id/default` | `routes/categories.js` | PATCH | 需要 | 把指定分類設為目前使用者的預設分類（自動取消原本的預設），僅該分類擁有者可操作，否則 `403`；不存在則 `404` |
 
-**統一回應格式**：所有 JSON API（目前僅 `/auth/*`）共用同一個 envelope。成功：`{ status: "success" }`，若有資料則加上 `data` 欄位（例如 `/auth/me` 的 `data: { user }`）。錯誤：`res.status(statusCode).json({ status, message })`，4xx（用戶端錯誤）`status` 為 `"failed"`，5xx（伺服端錯誤）`status` 為 `"error"`，由 `app.js` 底部唯一的錯誤處理 middleware 統一產生（見上方「啟動流程」第 12 點）；`/`、`/test` 的成功回應仍為 HTML／純文字（範圍外，兩者目前都沒有實際會出錯的分支），但錯誤路徑（含頂層 404 catch-all）也一併改為同一個 JSON handler，不再有兩套錯誤格式並存。`views/error.jade` 因此不再被任何地方引用，是未清理的死碼。目前仍**沒有**自訂機器可讀的錯誤碼（例如 `AUTH_001`），`message` 是唯一可用的錯誤描述欄位。
+**統一回應格式**：目前僅 `/auth/*` 套用統一 envelope。成功：`{ status: "success" }`，若有資料則加上 `data` 欄位（例如 `/auth/me` 的 `data: { user }`）。錯誤：`res.status(statusCode).json({ status, message })`，4xx（用戶端錯誤）`status` 為 `"failed"`，5xx（伺服端錯誤）`status` 為 `"error"`，由 `app.js` 底部唯一的錯誤處理 middleware 統一產生（見上方「啟動流程」第 14 點）；`/`、`/test` 的成功回應仍為 HTML／純文字（範圍外，兩者目前都沒有實際會出錯的分支），但錯誤路徑（含頂層 404 catch-all）也一併改為同一個 JSON handler，不再有兩套錯誤格式並存。`views/error.jade` 因此不再被任何地方引用，是未清理的死碼。**已知落差**：`/gifs`、`/categories` 尚未套用這個 envelope，成功回應仍是各自的資源鍵（`{ favorite: {...} }`、`{ categories: [...] }` 等），但錯誤路徑因為都走 `next(createError(...))` → 同一個全域 handler，已經自動是新格式；等這兩支路由的成功回應也改套 envelope，才算真正統一。目前仍**沒有**自訂機器可讀的錯誤碼（例如 `AUTH_001`），`message` 是唯一可用的錯誤描述欄位。
 
 ## 認證與授權機制
 
@@ -111,8 +122,57 @@ ya-resource-app-b2e/
 | `globalName` | `String?` | nullable | 對應 Discord `global_name`（新顯示名稱欄位） |
 | `avatar` | `String?` | nullable | 頭像 hash，預設頭像時為 `null` |
 | `email` | `String?` | nullable | 需要 `email` scope 才有值 |
+| `role` | `String` | `@default("user")` | 管理者身分判斷欄位，值為 `"user"`／`"admin"`；目前沒有晉升 UI，需要時透過 `pnpm exec prisma studio` 手動修改。Phase 1 沒有任何端點讀取此欄位，是為 Phase 2「管理者封鎖 GIF」預留的 schema |
 | `createdAt` | `DateTime` | `@default(now())` | 建立時間 |
 | `updatedAt` | `DateTime` | `@updatedAt` | 最後更新時間，每次 `upsert` 的 `update` 都會刷新 |
+
+### `Gif` model
+
+GIF 資源本體，代表一支可被收藏的 GIF。
+
+| 欄位 | 型別 | 約束 | 說明 |
+| --- | --- | --- | --- |
+| `id` | `String` | `@id @default(uuid()) @db.Uuid` | 主鍵，UUID v4 |
+| `name` | `String` | - | 名稱 |
+| `gifUrl` | `String` | - | GIF 連結，不驗證格式（個人小工具，貼錯網址最壞情況只是圖片顯示不出來） |
+| `isPublished` | `Boolean` | `@default(false)` | 擁有者自己的上架意願；Phase 1 只是可切換欄位，不影響任何查詢邏輯，Phase 2 公開瀏覽功能才會依此篩選 |
+| `isBlocked` | `Boolean` | `@default(false)` | 管理者專用封鎖欄位，與 `isPublished` 分開（`isPublished` 是擁有者的意願，`isBlocked` 是管理者的否決權）；Phase 1 沒有任何端點可以讀寫它，Phase 2 做公開搜尋時才會有 `requireAdmin` 端點可以切換、也才會有查詢真的檢查它 |
+| `creatorId` | `String` | FK → `User.id` | 建立者，也是唯一能編輯/刪除這支 Gif 的人（`ON DELETE RESTRICT`，目前沒有刪除使用者的功能） |
+| `createdAt` / `updatedAt` | `DateTime` | | 建立/更新時間 |
+
+### `Category` model
+
+每個使用者各自獨立管理的分類清單，同一支 GIF 在收藏庫裡可以同時掛多個分類。
+
+| 欄位 | 型別 | 約束 | 說明 |
+| --- | --- | --- | --- |
+| `id` | `String` | `@id @default(uuid()) @db.Uuid` | 主鍵 |
+| `name` | `String` | - | 分類名稱 |
+| `userId` | `String` | FK → `User.id`，`@@unique([userId, name])` | 分類擁有者；不同使用者可各自擁有同名分類，同一人不能重複建立同名分類 |
+| `isDefault` | `Boolean` | `@default(false)` | 是否為該使用者目前的「預設分類」；新增/編輯 GIF 沒帶分類時的 fallback 對象。同一使用者同時間只會有一筆是 `true`，此唯一性只在應用層維護（`routes/categories.js`／`lib/discordUserService.js` 內以 transaction／`updateMany` 保證），schema 沒有額外的 DB 層限制 |
+| `createdAt` | `DateTime` | `@default(now())` | 建立時間 |
+
+分類採「依 `(userId, name)` upsert」建立，沒有獨立的建立/改名/刪除端點——新增/編輯 Gif 時帶分類名稱即自動建立或沿用既有分類。
+
+**預設分類「未分類」與可自訂的 `isDefault`**：`lib/discordUserService.js` 的 `upsertDiscordUser` 在 upsert `User` 之後，會順便以相同的 `(userId, name)` upsert 幫該使用者建立一筆 `name: '未分類'`（`lib/constants.js` 的 `DEFAULT_CATEGORY_NAME`）的 `Category`；接著檢查該使用者目前是否已有任一分類 `isDefault: true`——若沒有（第一次登入、或 `isDefault` 欄位剛新增時的既有使用者），就把「未分類」設為預設。這個「自我修復」邏輯每次登入都會跑，確保每個使用者永遠恰好有一筆預設分類，不需要額外的一次性資料遷移腳本。
+
+使用者可透過 `PATCH /categories/:id/default` 把自己名下任一分類改設為預設（`routes/categories.js`，見下方 API 路由總覽），該端點會在同一個 transaction 內先把該使用者原本的預設分類取消，再把指定分類設為預設，維持「同時間只有一筆預設」的不變量。
+
+`routes/gifs.js` 建立/更新 GIF 時，若沒有帶分類或分類清單清理後為空，會查詢目前使用者的預設分類（`isDefault: true`）並自動掛上，讓新增 GIF 可以完全不填分類就送出，且保證每支 GIF 至少有一個分類；若查無預設分類（理論上不會發生，防禦性 fallback），退回硬編碼的「未分類」這個名稱。
+
+### `GifFavorite` model
+
+Join model，代表「這支 GIF 在這個使用者的收藏庫裡」，是 `Gif` 與使用者個人收藏庫之間的關聯，也是 `Category` 的多對多掛載點。
+
+| 欄位 | 型別 | 約束 | 說明 |
+| --- | --- | --- | --- |
+| `id` | `String` | `@id @default(uuid()) @db.Uuid` | 主鍵 |
+| `userId` | `String` | FK → `User.id` | 收藏者 |
+| `gifId` | `String` | FK → `Gif.id`，`onDelete: Cascade` | 被收藏的 Gif；Gif 被刪除時這筆連帶刪除 |
+| `categories` | `Category[]` | 多對多（implicit m:n，隱藏 join table `_CategoryToGifFavorite`） | 這筆收藏掛的分類，可同時掛多個；刪除 `GifFavorite` 時隱藏 join table 裡的關聯列一併清掉，但 `Category` 本身不受影響 |
+| `addedAt` | `DateTime` | `@default(now())` | 收藏時間 |
+
+`@@unique([userId, gifId])` 確保同一使用者不會重複收藏同一支 Gif。Phase 1 每支 `Gif` 建立時，會在同一個 transaction 內自動生成建立者自己的一筆 `GifFavorite`；Phase 2 才會有「收藏別人已上架的 Gif」這個跨使用者情境。
 
 ### Migration 指令
 

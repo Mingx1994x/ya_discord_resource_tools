@@ -1,6 +1,6 @@
 # 功能清單
 
-專案骨架仍是 express-generator 產生，另外實作了 Discord OAuth 第三方登入。以下記錄各功能的行為描述，供後續替換/擴充時參考現況。
+專案骨架仍是 express-generator 產生，另外實作了 Discord OAuth 第三方登入與 GIF 個人收藏庫（Phase 1）。以下記錄各功能的行為描述，供後續替換/擴充時參考現況。
 
 ## 首頁（`GET /`）— 已完成（scaffold placeholder）
 
@@ -47,11 +47,59 @@
 - **回應格式**：JSON `{ "status": "success", "data": { "user": { "id", "discordId", "username", "discriminator", "globalName", "avatar", "email", "createdAt", "updatedAt" } } }`。
 - **錯誤情境**：無 `token` cookie 或 token 無效/過期 → `401` JSON `{ "status": "failed", "message": "Not authenticated" }` 或 `{ "status": "failed", "message": "Invalid or expired token" }`；JWT 有效但對應使用者已被刪除 → `404` JSON `{ "status": "failed", "message": "User not found" }`。
 
+## GIF 個人收藏庫（Phase 1）— 已完成
+
+- **檔案**：`routes/gifs.js` + `routes/categories.js` + `middlewares/requireAuth.js` + `lib/prisma.js` + `prisma/schema.prisma`（`Gif`/`Category`/`GifFavorite` model，`User` 新增 `role` 欄位）
+- **背景**：Discord 官方的 GIF 收藏／星號功能沒有對應的 API 可供第三方存取（本專案只做過 OAuth2 登入，從未建立 Bot，見 [`docs/notes/discord-developer-portal-setup.md`](./notes/discord-developer-portal-setup.md)），故自建可分類的個人 GIF 庫。所有端點都需要登入（`requireAuth`）。
+
+### `POST /gifs`
+
+- **行為**：body 需帶 `name`、`gifUrl`（皆為非空字串，否則 `400`），可選填 `categories`（字串陣列，會過濾非字串/空白並去重）。同一個 transaction 內建立 `Gif`（`creatorId` 為目前使用者）與對應的 `GifFavorite`，`categories` 依 `(userId, name)` upsert（沒有分類會自動建立，同名分類會沿用）。**若沒帶 `categories` 或清理後為空陣列，自動掛上目前使用者的預設分類**（`Category.isDefault`，可透過 `PATCH /categories/:id/default` 自訂；預設是「未分類」），讓建立 GIF 可以完全不填分類就送出。
+- **回應格式**：`201`，JSON `{ "favorite": { "id", "userId", "gifId", "addedAt", "gif": {...}, "categories": [...] } }`。
+- **錯誤情境**：缺少 `name`/`gifUrl` → `400`；未登入 → `401`。
+
+### `GET /gifs`
+
+- **行為**：列出目前使用者的收藏庫，依 `addedAt` 新到舊排序。可帶 `?category=<name>` 篩選只回傳掛有該分類的項目（同一支 GIF 若同時掛多個分類，會出現在每個分類各自的篩選結果裡）。
+- **回應格式**：JSON `{ "favorites": [{ "id", "gif": {...}, "categories": [...], ... }] }`；找不到符合條件的項目回傳空陣列，不是錯誤。
+- **錯誤情境**：未登入 → `401`。
+
+### `GET /gifs/:id`
+
+- **行為**：`:id` 為 `Gif.id`。取得單一 GIF 詳細資料，須為目前使用者收藏庫內的項目。
+- **回應格式**：JSON `{ "favorite": {...} }`。
+- **錯誤情境**：不存在或不屬於目前使用者 → `404`；未登入 → `401`。
+
+### `PATCH /gifs/:id`
+
+- **行為**：可選填更新 `name`/`gifUrl`/`isPublished`（只更新有帶的欄位）；若帶 `categories` 則**整批取代**目前的分類（非增量新增/移除），清理後為空陣列時會自動掛上目前使用者的預設分類（與 `POST /gifs` 一致，每支 GIF 至少保留一個分類）。僅建立者（`gif.creatorId`）可操作。`isBlocked` 不在可寫欄位清單內，即使 body 帶了也會被忽略。
+- **回應格式**：JSON `{ "favorite": {...} }`（更新後的完整資料）。
+- **錯誤情境**：Gif 不存在 → `404`；非建立者操作 → `403`；未登入 → `401`。
+
+### `DELETE /gifs/:id`
+
+- **行為**：刪除該 Gif，僅建立者可操作。DB 層 cascade 刪除對應的 `GifFavorite` 與分類關聯（隱藏 join table），`Category` 本身不受影響（分類是使用者獨立管理的資源）。
+- **回應格式**：JSON `{ "success": true }`。
+- **錯誤情境**：Gif 不存在 → `404`；非建立者操作 → `403`；未登入 → `401`。
+
+### `GET /categories`
+
+- **行為**：列出目前使用者名下所有分類（依名稱排序），供前端下拉/自動完成使用。分類本身沒有獨立的建立/改名/刪除端點——建立/更新 GIF 時帶分類名稱即自動建立或沿用既有分類。每個使用者登入時（`lib/discordUserService.js` 的 `upsertDiscordUser`）都會自動 upsert 一筆「未分類」分類，所以即使還沒建立任何 GIF，這裡也會至少回傳這一筆；回傳的每筆分類都帶 `isDefault`，同時間恰好一筆為 `true`。
+- **回應格式**：JSON `{ "categories": [{ "id", "name", "userId", "isDefault", "createdAt" }] }`。
+- **錯誤情境**：未登入 → `401`。
+
+### `PATCH /categories/:id/default`
+
+- **行為**：把 `:id` 指定的分類設為目前使用者的預設分類——之後 `POST /gifs`／`PATCH /gifs/:id` 沒帶分類時就會 fallback 到這一筆，不再固定是「未分類」。同一個 transaction 內先把該使用者原本 `isDefault: true` 的分類取消，再把指定分類設為 `true`，確保永遠只有一筆是預設。僅該分類擁有者可操作。
+- **回應格式**：JSON `{ "category": {...} }`（更新後的分類，`isDefault: true`）。
+- **錯誤情境**：分類不存在 → `404`；分類存在但不屬於目前使用者 → `403`；未登入 → `401`。
+
 ## 尚未開發
 
-- 資料庫串接目前僅有 `User` 一張表，其餘業務資料模型待開發
+- **Phase 2（GIF 收藏庫）**：公開瀏覽其他使用者已上架（`isPublished: true`）且未被管理者封鎖（`isBlocked: false`）的 GIF；把別人已上架的 GIF 收藏進自己的庫（新增一筆指向同一個 `Gif.id` 的 `GifFavorite`，不複製 Gif 資料）；管理者封鎖 GIF 的 `requireAdmin` 端點（`User.role` 欄位已就緒，尚無中介層/端點）
+- `/gifs`、`/categories` 尚未套用統一 API 回應格式（`/auth/*` 已完成，見 [ARCHITECTURE.md](./ARCHITECTURE.md#api-路由總覽) 的「已知落差」說明）
 - 測試（單元/整合）
 - 錯誤碼規範（目前錯誤處理僅依賴 `http-errors` 產生的通用 status/message，無自訂錯誤碼）
-- `f2e` 前端尚未初始化，目前僅能透過瀏覽器直接造訪 `/auth/discord` 手動驗證登入流程（`app.js` 已加上 CORS 設定，前端建置後可直接用 `fetch(..., { credentials: 'include' })` 跨網域呼叫 `/auth/*`，見 [ARCHITECTURE.md](./ARCHITECTURE.md#認證與授權機制)）
+- `f2e` 前端尚未初始化，目前僅能透過瀏覽器/curl 手動驗證（`app.js` 已加上 CORS 設定，前端建置後可直接用 `fetch(..., { credentials: 'include' })` 跨網域呼叫，見 [ARCHITECTURE.md](./ARCHITECTURE.md#認證與授權機制)）
 
 待與使用者確認具體開發目標後，此文件會逐步補齊實際功能的行為描述、查詢參數、必填欄位、業務邏輯與錯誤情境。

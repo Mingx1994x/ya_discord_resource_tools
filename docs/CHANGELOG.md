@@ -4,6 +4,15 @@
 
 ### Added
 
+- 新增 GIF 個人收藏庫 Phase 1（`ya-resource-app-b2e`）：個人 GIF 的新增/列表/查詢/編輯/刪除、可多選的分類管理、上架開關。
+  - `prisma/schema.prisma` 新增 `Gif`（`name`/`gifUrl`/`isPublished`/`isBlocked`/`creatorId`）、`Category`（每個使用者各自獨立管理，`@@unique([userId, name])`）、`GifFavorite`（收藏 join model，與 `Category` 多對多，讓一支 GIF 可同時掛多個分類）三個 model；`User` 新增 `role` 欄位（管理者身分判斷，供 Phase 2 使用，目前無晉升 UI）。Migration：`prisma/migrations/20260723095450_add_gif_library_models`。
+  - `isBlocked` 為管理者專用封鎖欄位（與擁有者自己的 `isPublished` 分開），Phase 1 只加 schema 欄位，不做任何讀寫端點；Phase 2 做公開搜尋時才會一併做 `requireAdmin` 端點。
+  - 新增 `routes/gifs.js`：`POST /`、`GET /`（支援 `?category=` 篩選）、`GET /:id`、`PATCH /:id`（`categories` 為整批取代）、`DELETE /:id`（cascade 刪除 `GifFavorite` 與分類關聯，`Category` 本身保留），皆掛 `requireAuth`。
+  - 新增 `routes/categories.js`：`GET /`，列出目前使用者的分類；分類本身走「依名稱 upsert」自動建立，無獨立建立/改名/刪除端點。
+  - 新增預設分類機制：`Category` 新增 `isDefault` 欄位（migration `20260723102204_add_category_is_default`），同一使用者同時間只會有一筆 `true`（由應用層以 transaction／`updateMany` 維護，非 DB 約束）。`lib/discordUserService.js` 的 `upsertDiscordUser` 登入時 upsert「未分類」（`lib/constants.js` 的 `DEFAULT_CATEGORY_NAME`）給該使用者，並在使用者目前沒有任何預設分類時自動把它設為預設（自我修復邏輯，涵蓋首次登入與欄位剛新增時的既有使用者，不需額外的一次性遷移腳本）。新增 `PATCH /categories/:id/default`，讓使用者可以把自己名下任一分類改設為預設。`routes/gifs.js` 建立/更新 GIF 時若沒帶分類或清理後為空，改為查詢並掛上目前使用者的預設分類（不再寫死「未分類」）。
+  - `app.js` 掛載 `gifsRouter` 於 `/gifs`、`categoriesRouter` 於 `/categories`。
+  - 手動以 curl + Prisma Studio 驗證：建立帶多分類的 GIF、依分類篩選、`PATCH` 整批取代分類與重複分類去重、跨使用者 `PATCH`/`DELETE` 回 `403`、刪除後 `GifFavorite` 與分類關聯消失但 `Category` 保留、未登入呼叫任一端點回 `401`。
+  - 計畫文件：`docs/plans/draft/2026-07-23-gif-library.md`。
 - 新增 CORS 設定（`ya-resource-app-b2e`）：`app.js` 新增 `cors` middleware（`dependencies`），允許的 origin 由 `new URL(process.env.REDIRECT_URL).origin` 解析而來、`credentials: true`，讓前端未來可用 `fetch(..., { credentials: 'include' })` 跨網域呼叫 `/auth/*` 並帶上 `token` cookie。手動用 claude-in-chrome 驗證：走完 Discord 登入後，在前端頁面 context 呼叫 `/auth/me` 成功取回使用者 JSON（先前無 CORS 設定時會被瀏覽器擋下）。
 - 新增 Discord OAuth2 第三方登入（`ya-resource-app-b2e`）：
   - 新增 PostgreSQL + Prisma（`prisma/schema.prisma` 定義 `User` model：`discordId`、`username`、`discriminator`、`globalName`、`avatar`、`email` 等欄位）。
