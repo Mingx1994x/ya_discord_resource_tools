@@ -12,6 +12,8 @@ import passport from './config/passport.js';
 import indexRouter from './routes/index.js';
 import testRouter from './routes/test.js';
 import authRouter from './routes/auth.js';
+import gifsRouter from './routes/gifs.js';
+import categoriesRouter from './routes/categories.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -35,6 +37,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use('/', indexRouter);
 app.use('/test', testRouter);
 app.use('/auth', authRouter);
+app.use('/gifs', gifsRouter);
+app.use('/categories', categoriesRouter);
 
 // catch 404 and forward to error handler
 app.use(function (req, res, next) {
