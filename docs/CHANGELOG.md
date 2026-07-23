@@ -20,6 +20,7 @@
 
 ### Changed
 
+- 重構 `ya-resource-app-b2e` 的 `config/passport.js`：拆出兩個原本內嵌的關注點至 `lib/`——新增 `lib/discordOAuthStateStore.js`（OAuth2 CSRF `state` 短效 cookie store/verify，含原本的 `crypto` 依賴）、`lib/discordUserService.js`（`upsertDiscordUser(profile)`，依 Discord profile 以 `discordId` 為鍵 upsert `User`，含原本的 `lib/prisma.js` 依賴）；`config/passport.js` 之後只保留 `DiscordStrategy` 的註冊與組裝，不再直接依賴 `crypto`／`lib/prisma.js`。純重組、無行為變化（`discord_oauth_state` cookie 恆定 `sameSite: 'lax'`、與 `lib/jwt.js` 的 `getCookieOptions()` 依 `NODE_ENV` 切換 `sameSite` 不一致的既有落差原樣保留，不在本次範圍內修正）；`routes/auth.js`、`app.js` 未變更。
 - `routes/auth.js` 的 `/auth/discord/callback` 登入成功後導向目標，由固定的 `/auth/me` 改為 `process.env.REDIRECT_URL`（前端頁面，例如 `/gifs`），並新增對應的 `.env.example` 說明；`ARCHITECTURE.md`／`FEATURES.md` 同步更新。
 - `User.id` 由 `Int @default(autoincrement())` 改為 `String @default(uuid()) @db.Uuid`：改用 Prisma 內建 UUID v4 產生器（應用程式端產生，非資料庫端 `dbgenerated`），欄位存成 Postgres 原生 `uuid` 型別。因型別變更無自然轉換規則，本機 dev DB 執行 migration 前已清空既有測試資料（`prisma/migrations/20260721130916_change_user_id_to_uuid`）。
 - `ya-resource-app-b2e` 由 CommonJS 改為 **ES Modules**：`package.json` 新增 `"type": "module"`，`app.js`、`bin/www`、`routes/index.js`、`routes/test.js` 改用 `import`/`export` 語法；`app.js` 改用 `fileURLToPath(import.meta.url)` 推導 `__dirname`（ESM 下無此全域變數）。

@@ -8,10 +8,12 @@ ya-resource-app-b2e/
 ├── bin/
 │   └── www                      # 進入點（executable）：建立 HTTP server、讀取 PORT、啟動監聽
 ├── config/
-│   └── passport.js              # 註冊 passport-discord-auth strategy、自訂 OAuth CSRF state cookie store
+│   └── passport.js              # 註冊 passport-discord-auth strategy（CSRF state store 與登入 upsert 邏輯已移至 lib/）
 ├── lib/
-│   ├── prisma.js                 # PrismaClient 單例
-│   └── jwt.js                    # JWT sign/verify + cookie 名稱/選項
+│   ├── prisma.js                       # PrismaClient 單例
+│   ├── jwt.js                          # JWT sign/verify + cookie 名稱/選項
+│   ├── discordOAuthStateStore.js       # OAuth2 CSRF state 的短效 cookie store（store/verify）
+│   └── discordUserService.js           # upsertDiscordUser(profile)：依 discordId 為鍵 upsert User
 ├── middlewares/
 │   └── requireAuth.js            # 驗證 JWT cookie，設定 req.user，失敗則 next(createError(401))
 ├── prisma/
@@ -89,7 +91,8 @@ ya-resource-app-b2e/
   | `sameSite` | `'lax'` | `'none'`（`b2e`/`f2e` 未來為不同網域，屬 cross-site，`f2e` 呼叫 `b2e` API 時 cookie 才會被送出） |
 
   **注意**：Render 不會自動設定 `NODE_ENV`，正式環境需手動於 Render dashboard 設定 `NODE_ENV=production`，否則會套用開發模式的 cookie flags（且會連帶讓錯誤處理 middleware 洩漏完整 stack trace）。
-- **CSRF `state` 防護**：`passport-discord-auth` 底層是 `passport-oauth2`，預設不會自動處理 OAuth2 的 `state` 參數；標準做法（`state: true`）預設又需要 `express-session`（`req.session`），本專案刻意不用 session。因此 `config/passport.js` 自訂了一個以短效 cookie（`discord_oauth_state`，5 分鐘過期，`httpOnly`）儲存/驗證 `state` 值的 `store`/`verify`，取得同等的 CSRF 防護且不需引入 `express-session`。
+- **CSRF `state` 防護**：`passport-discord-auth` 底層是 `passport-oauth2`，預設不會自動處理 OAuth2 的 `state` 參數；標準做法（`state: true`）預設又需要 `express-session`（`req.session`），本專案刻意不用 session。因此 `lib/discordOAuthStateStore.js` 自訂了一個以短效 cookie（`discord_oauth_state`，5 分鐘過期，`httpOnly`）儲存/驗證 `state` 值的 `store`/`verify`，`config/passport.js` 將其匯入並傳給 DiscordStrategy 的 `store` 選項，取得同等的 CSRF 防護且不需引入 `express-session`。
+- **登入時的 upsert**：Discord profile → `User` 的 upsert（依 `discordId` 為鍵）獨立於 `lib/discordUserService.js`（`upsertDiscordUser(profile)`），由 `config/passport.js` 的 verify callback 呼叫，回傳的 Promise 直接接到 `done(null, user)`／`done(err)`。
 - **受保護路由**：目前僅 `/auth/me`，透過 `middlewares/requireAuth.js` 驗證 `token` cookie 並將解碼後的 payload 設進 `req.user`；驗證失敗一律 `next(createError(401))`。之後其他路由要求登入時，直接掛上 `requireAuth` middleware 即可。
 - **CORS**：`app.js` 用 `cors` 套件全域掛載（`app.use(cors({ origin: frontendOrigin, credentials: true }))`），允許的 origin 從 `new URL(process.env.REDIRECT_URL).origin` 解析而來——不另外新增 CORS 專用環境變數，因為 `REDIRECT_URL` 本來就是前端網址，兩者必然一致，用同一個值可避免部署新環境時忘記同步兩個變數。`credentials: true` 是必要的，否則瀏覽器不會在跨網域 `fetch` 請求上夾帶 `token` cookie。**已知限制**：目前只支援單一 origin；若未來需要同時允許多個前端來源（例如 Render preview URL），`origin` 選項需從靜態字串改成檢查 allow-list 的函式。**附帶效果**：`REDIRECT_URL` 未設定時，app 會在啟動時就直接噴錯（`new URL(undefined)` 丟例外），而不是等到有人登入才在 callback 出錯。
 

@@ -20,7 +20,7 @@
 
 ## Discord OAuth 登入 — 已完成
 
-- **檔案**：`routes/auth.js` + `config/passport.js` + `lib/jwt.js` + `lib/prisma.js` + `middlewares/requireAuth.js` + `prisma/schema.prisma`
+- **檔案**：`routes/auth.js` + `config/passport.js` + `lib/discordOAuthStateStore.js` + `lib/discordUserService.js` + `lib/jwt.js` + `lib/prisma.js` + `middlewares/requireAuth.js` + `prisma/schema.prisma`
 - **技術選型**：PostgreSQL + Prisma、passport + passport-discord-auth、JWT（httpOnly cookie，不使用 `passport.session()`）。選型討論筆記：[`docs/notes/session-vs-jwt.md`](./notes/session-vs-jwt.md)、[`docs/notes/oauth-manual-vs-passport.md`](./notes/oauth-manual-vs-passport.md)（僅本機保存，不進版控）。
 
 ### `GET /auth/discord`
