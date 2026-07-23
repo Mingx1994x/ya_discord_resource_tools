@@ -15,6 +15,48 @@ model User {
   globalName    String?
   avatar        String?
   email         String?
+  role          String   @default("user")
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+
+  gifs       Gif[]
+  categories Category[]
+  favorites  GifFavorite[]
+}
+
+model Gif {
+  id          String        @id @default(uuid()) @db.Uuid
+  name        String
+  gifUrl      String
+  isPublished Boolean       @default(false)
+  isBlocked   Boolean       @default(false)
+  creatorId   String        @db.Uuid
+  creator     User          @relation(fields: [creatorId], references: [id])
+  favorites   GifFavorite[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model Category {
+  id        String        @id @default(uuid()) @db.Uuid
+  name      String
+  userId    String        @db.Uuid
+  user      User          @relation(fields: [userId], references: [id])
+  favorites GifFavorite[]
+  isDefault Boolean       @default(false)
+  createdAt DateTime      @default(now())
+
+  @@unique([userId, name])
+}
+
+model GifFavorite {
+  id         String     @id @default(uuid()) @db.Uuid
+  userId     String     @db.Uuid
+  user       User       @relation(fields: [userId], references: [id])
+  gifId      String     @db.Uuid
+  gif        Gif        @relation(fields: [gifId], references: [id], onDelete: Cascade)
+  categories Category[]
+  addedAt    DateTime   @default(now())
+
+  @@unique([userId, gifId])
 }
