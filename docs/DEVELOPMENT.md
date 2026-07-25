@@ -35,7 +35,7 @@ CommonJS-only 套件（例如 `debug`）在 ESM 下透過 default import 使用�
 
 1. 在 `routes/` 新增檔案，例如 `routes/foo.js`，內容遵循現有 `routes/index.js` 的結構（`express.Router()` + `export default router`）。
 2. 在 `app.js` 頂部 `import` 該路由檔（記得帶 `.js` 副檔名），並在路由掛載區塊加入 `app.use('/foo', fooRouter)`。掛載順序會影響何時被 404 handler 攔截，需放在 404 handler **之前**。
-3. 若該路由需要回傳 JSON，直接用 `res.json(...)`；若需要渲染頁面，在 `views/` 新增對應 `.jade` 檔並用 `res.render('foo', { ... })`。
+3. 若該路由需要回傳 JSON，成功回應用 `lib/response.js` 的 `sendSuccess(res, data, statusCode)`（統一 envelope `{ status: "success"[, data] }`），錯誤一律 `next(createError(...))` 交給全域錯誤處理 middleware（見下方「新增 Middleware 的步驟」）；若需要渲染頁面，在 `views/` 新增對應 `.jade` 檔並用 `res.render('foo', { ... })`。
 4. 更新 [ARCHITECTURE.md](./ARCHITECTURE.md) 的「API 路由總覽」表格。
 5. 若功能較完整，先依「計畫歸檔流程」（見下方）在 `docs/plans/draft/` 寫計畫。
 
@@ -44,6 +44,15 @@ CommonJS-only 套件（例如 `debug`）在 ESM 下透過 default import 使用�
 1. 若是全域 middleware（例如驗證、CORS），在 `app.js` 中以 `app.use(...)` 加入，注意插入位置——會影響其之後所有路由是否套用該邏輯。
 2. 若是單一路由專屬，直接作為 `router.get('/path', middlewareFn, handlerFn)` 的中間參數傳入。
 3. middleware 內若有例外情況需中斷請求，呼叫 `next(err)` 交由 `app.js` 底部的錯誤處理 middleware 統一處理，不要在各處自行 `res.status(...).send(...)`，以維持錯誤處理路徑一致。
+
+## 新增請求驗證（Zod）的慣例
+
+輸入驗證用 `zod`（目前為 **v4**，注意 API 寫法：`z.uuid()` 是 v4 正確的頂層寫法，`z.string().uuid()` 是舊版 v3 寫法，雖然目前版本仍相容但不建議使用）。
+
+1. Schema **就地定義在該路由檔頂部**（例如 `routes/gifs.js`），不要另外拆一個共用 schema 模組——路由檔案數量還不到需要抽共用模組的程度，重複幾行 schema 定義比多一層抽象更符合本專案的最小化慣例（見 `docs/ARCHITECTURE.md` 對 `models/`／`services/` 的相同取捨）。
+2. 用 `middlewares/zodValidate.js` 匯出的 `validateBody(schema)`／`validateParams(schema)` 當作路由的中間 middleware，驗證失敗會自動 `next(createError(400, ...))`，套用已有的統一錯誤格式，不需要另外處理。
+3. Middleware 順序固定為：`requireAuth` → `validateParams` → `validateBody` → 實際的 handler。
+4. **任何路由參數若對應 Prisma `@db.Uuid` 欄位（例如 `:id` 對到 `Gif.id`／`Category.id`），一律要用 `z.object({ id: z.uuid() })` + `validateParams` 驗證**——沒驗證的話，非法格式的 id 會讓 Prisma 丟出沒有 `.status` 的錯誤，落到全域錯誤處理的 500 分支，把 DB 內部錯誤訊息洩漏給呼叫端（`routes/gifs.js`／`routes/categories.js` 已修過這個問題，新路由請比照辦理）。
 
 ## 新增資料庫 model 的步驟
 

@@ -20,6 +20,7 @@
     "morgan": "~1.9.1",
     "passport": "^0.7.0",
     "passport-discord-auth": "^1.2.0",
-    "prisma": "^6.19.3"
+    "prisma": "^6.19.3",
+    "zod": "^4.4.3"
   }
 }

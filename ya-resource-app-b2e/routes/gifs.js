@@ -1,10 +1,30 @@
 import express from 'express';
 import createError from 'http-errors';
+import { z } from 'zod';
 import requireAuth from '../middlewares/requireAuth.js';
+import { validateBody, validateParams } from '../middlewares/zodValidate.js';
 import prisma from '../lib/prisma.js';
+import { sendSuccess } from '../lib/response.js';
 import { DEFAULT_CATEGORY_NAME } from '../lib/constants.js';
 
 const router = express.Router();
+
+const idParamsSchema = z.object({ id: z.uuid() });
+
+// categories 陣列採嚴格驗證：任一元素不是 trim 後非空字串就整個請求 400，
+// 不再由 normalizeCategoryNames 靜默過濾髒資料（去重仍留在那邊處理）。
+const createGifBodySchema = z.object({
+  name: z.string().trim().min(1, 'name is required'),
+  gifUrl: z.string().trim().min(1, 'gifUrl is required'),
+  categories: z.array(z.string().trim().min(1, 'category name must not be blank')).optional()
+});
+
+const updateGifBodySchema = z.object({
+  name: z.string().trim().min(1, 'name must not be empty').optional(),
+  gifUrl: z.string().trim().min(1, 'gifUrl must not be empty').optional(),
+  isPublished: z.boolean().optional(),
+  categories: z.array(z.string().trim().min(1, 'category name must not be blank')).optional()
+});
 
 function normalizeCategoryNames(rawCategories) {
   const list = Array.isArray(rawCategories) ? rawCategories : [];
@@ -45,14 +65,10 @@ function upsertCategories(tx, userId, categoryNames) {
 }
 
 // 建立一隻 GIF，並在同一個 transaction 內自動生成建立者自己的 GifFavorite（含初始分類）
-router.post('/', requireAuth, function (req, res, next) {
+router.post('/', requireAuth, validateBody(createGifBodySchema), function (req, res, next) {
   const userId = req.user.sub;
   const name = req.body.name;
   const gifUrl = req.body.gifUrl;
-
-  if (!name || !gifUrl) {
-    return next(createError(400, 'name and gifUrl are required'));
-  }
 
   prisma.$transaction(function (tx) {
     return resolveCategoryNames(tx, userId, req.body.categories).then(function (categoryNames) {
@@ -74,7 +90,7 @@ router.post('/', requireAuth, function (req, res, next) {
       });
     });
   }).then(function (favorite) {
-    res.status(201).json({ favorite: favorite });
+    sendSuccess(res, { favorite: favorite }, 201);
   }).catch(next);
 });
 
@@ -93,12 +109,12 @@ router.get('/', requireAuth, function (req, res, next) {
     include: { gif: true, categories: true },
     orderBy: { addedAt: 'desc' }
   }).then(function (favorites) {
-    res.json({ favorites: favorites });
+    sendSuccess(res, { favorites: favorites });
   }).catch(next);
 });
 
 // 取得單一 GIF（僅限目前使用者收藏庫內的項目）
-router.get('/:id', requireAuth, function (req, res, next) {
+router.get('/:id', requireAuth, validateParams(idParamsSchema), function (req, res, next) {
   const userId = req.user.sub;
   const gifId = req.params.id;
 
@@ -107,13 +123,13 @@ router.get('/:id', requireAuth, function (req, res, next) {
     include: { gif: true, categories: true }
   }).then(function (favorite) {
     if (!favorite) return next(createError(404, 'Gif not found'));
-    res.json({ favorite: favorite });
+    sendSuccess(res, { favorite: favorite });
   }).catch(next);
 });
 
 // 更新 name/gifUrl/isPublished；若帶 categories 則整批取代（非增量新增/移除）
 // isBlocked 刻意不在可寫欄位清單中：管理者專用，Phase 1 沒有任何端點可以改動它
-router.patch('/:id', requireAuth, function (req, res, next) {
+router.patch('/:id', requireAuth, validateParams(idParamsSchema), validateBody(updateGifBodySchema), function (req, res, next) {
   const userId = req.user.sub;
   const gifId = req.params.id;
   const categoryNames = req.body.categories;
@@ -156,14 +172,14 @@ router.patch('/:id', requireAuth, function (req, res, next) {
           });
         });
       }).then(function (favorite) {
-        res.json({ favorite: favorite });
+        sendSuccess(res, { favorite: favorite });
       });
     })
     .catch(next);
 });
 
 // 刪除 GIF（僅建立者可操作），cascade 刪除 GifFavorite 與分類關聯（Category 本身保留）
-router.delete('/:id', requireAuth, function (req, res, next) {
+router.delete('/:id', requireAuth, validateParams(idParamsSchema), function (req, res, next) {
   const userId = req.user.sub;
   const gifId = req.params.id;
 
@@ -173,7 +189,7 @@ router.delete('/:id', requireAuth, function (req, res, next) {
       if (gif.creatorId !== userId) return next(createError(403, 'Not the creator of this gif'));
 
       return prisma.gif.delete({ where: { id: gifId } }).then(function () {
-        res.json({ success: true });
+        sendSuccess(res);
       });
     })
     .catch(next);

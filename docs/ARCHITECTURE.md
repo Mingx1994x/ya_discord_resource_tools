@@ -13,9 +13,12 @@ ya-resource-app-b2e/
 │   ├── prisma.js                       # PrismaClient 單例
 │   ├── jwt.js                          # JWT sign/verify + cookie 名稱/選項
 │   ├── discordOAuthStateStore.js       # OAuth2 CSRF state 的短效 cookie store（store/verify）
-│   └── discordUserService.js           # upsertDiscordUser(profile)：依 discordId 為鍵 upsert User
+│   ├── discordUserService.js           # upsertDiscordUser(profile)：依 discordId 為鍵 upsert User
+│   ├── constants.js                    # DEFAULT_CATEGORY_NAME 等跨路由共用常數
+│   └── response.js                     # sendSuccess(res, data, statusCode)：統一成功回應 envelope
 ├── middlewares/
-│   └── requireAuth.js            # 驗證 JWT cookie，設定 req.user，失敗則 next(createError(401))
+│   ├── requireAuth.js            # 驗證 JWT cookie，設定 req.user，失敗則 next(createError(401))
+│   └── zodValidate.js            # validateBody/validateParams：Zod schema 驗證失敗則 next(createError(400))
 ├── prisma/
 │   ├── schema.prisma              # User / Gif / Category / GifFavorite model 定義
 │   └── migrations/                # `prisma migrate dev` 產生，進版控
@@ -77,15 +80,25 @@ ya-resource-app-b2e/
 | `/auth/discord/callback` | `routes/auth.js` | GET | 無 | Discord 導回；驗證 `state`、換 access token、upsert `User`、簽發 JWT 寫入 `token` cookie，最後導向 `REDIRECT_URL`（前端頁面） |
 | `/auth/logout` | `routes/auth.js` | GET | 無 | 清除 `token` cookie，回傳 `{ status: "success" }` |
 | `/auth/me` | `routes/auth.js` | GET | 需要有效 `token` cookie | 依 JWT payload 的 `sub`（User.id）重查 Postgres，回傳 `{ status: "success", data: { user: {...} } }`；未登入回傳 401 JSON `{ status: "failed", message: "Not authenticated" }` |
-| `/gifs` | `routes/gifs.js` | POST | 需要 | 建立一支 Gif，同一 transaction 內自動生成建立者的 `GifFavorite`（含初始 `categories`，依名稱 upsert），回傳 `201` |
-| `/gifs` | `routes/gifs.js` | GET | 需要 | 列出目前使用者的收藏庫（`GifFavorite` join `Gif` + `Category`），支援 `?category=<name>` 篩選，依 `addedAt` 新到舊排序 |
-| `/gifs/:id` | `routes/gifs.js` | GET | 需要 | 取得單一 Gif（`:id` 為 `Gif.id`），須為目前使用者收藏庫內的項目，否則 `404` |
-| `/gifs/:id` | `routes/gifs.js` | PATCH | 需要 | 更新 `name`/`gifUrl`/`isPublished`（只更新有帶的欄位）；若帶 `categories` 則整批取代（非增量）；僅建立者可操作，否則 `403`；`isBlocked` 不可透過此端點修改 |
-| `/gifs/:id` | `routes/gifs.js` | DELETE | 需要 | 刪除 Gif，僅建立者可操作（否則 `403`），cascade 刪除對應 `GifFavorite` 與分類關聯，`Category` 本身保留 |
-| `/categories` | `routes/categories.js` | GET | 需要 | 列出目前使用者名下所有分類 |
-| `/categories/:id/default` | `routes/categories.js` | PATCH | 需要 | 把指定分類設為目前使用者的預設分類（自動取消原本的預設），僅該分類擁有者可操作，否則 `403`；不存在則 `404` |
+| `/gifs` | `routes/gifs.js` | POST | 需要 | body 經 Zod 驗證（`name`/`gifUrl` 必填非空字串，`categories` 若帶則陣列每個元素都必須是非空字串，否則整個請求 `400`）。建立一支 Gif，同一 transaction 內自動生成建立者的 `GifFavorite`（含初始 `categories`，依名稱 upsert），成功回傳 `201`，`{ status: "success", data: { favorite: {...} } }` |
+| `/gifs` | `routes/gifs.js` | GET | 需要 | 列出目前使用者的收藏庫（`GifFavorite` join `Gif` + `Category`），支援 `?category=<name>` 篩選（不驗證格式），依 `addedAt` 新到舊排序，回傳 `{ status: "success", data: { favorites: [...] } }` |
+| `/gifs/:id` | `routes/gifs.js` | GET | 需要 | `:id` 經 Zod 驗證須為合法 UUID，否則 `400`。取得單一 Gif，須為目前使用者收藏庫內的項目，否則 `404`；成功回傳 `{ status: "success", data: { favorite: {...} } }` |
+| `/gifs/:id` | `routes/gifs.js` | PATCH | 需要 | `:id` 須為合法 UUID，否則 `400`；body 經 Zod 驗證（`name`/`gifUrl`/`isPublished`/`categories` 皆選填，帶了就要符合對應型別，`categories` 同 `POST` 的嚴格規則），空物件 `{}` 仍是合法的 no-op。只更新有帶的欄位；若帶 `categories` 則整批取代（非增量）；僅建立者可操作，否則 `403`；`isBlocked` 不可透過此端點修改；成功回傳 `{ status: "success", data: { favorite: {...} } }` |
+| `/gifs/:id` | `routes/gifs.js` | DELETE | 需要 | `:id` 須為合法 UUID，否則 `400`。刪除 Gif，僅建立者可操作（否則 `403`），cascade 刪除對應 `GifFavorite` 與分類關聯，`Category` 本身保留；成功回傳 `{ status: "success" }`（無 `data`） |
+| `/categories` | `routes/categories.js` | GET | 需要 | 列出目前使用者名下所有分類，回傳 `{ status: "success", data: { categories: [...] } }` |
+| `/categories/:id/default` | `routes/categories.js` | PATCH | 需要 | `:id` 經 Zod 驗證須為合法 UUID，否則 `400`。把指定分類設為目前使用者的預設分類（自動取消原本的預設），僅該分類擁有者可操作，否則 `403`；不存在則 `404`；成功回傳 `{ status: "success", data: { category: {...} } }` |
 
-**統一回應格式**：目前僅 `/auth/*` 套用統一 envelope。成功：`{ status: "success" }`，若有資料則加上 `data` 欄位（例如 `/auth/me` 的 `data: { user }`）。錯誤：`res.status(statusCode).json({ status, message })`，4xx（用戶端錯誤）`status` 為 `"failed"`，5xx（伺服端錯誤）`status` 為 `"error"`，由 `app.js` 底部唯一的錯誤處理 middleware 統一產生（見上方「啟動流程」第 14 點）；`/`、`/test` 的成功回應仍為 HTML／純文字（範圍外，兩者目前都沒有實際會出錯的分支），但錯誤路徑（含頂層 404 catch-all）也一併改為同一個 JSON handler，不再有兩套錯誤格式並存。`views/error.jade` 因此不再被任何地方引用，是未清理的死碼。**已知落差**：`/gifs`、`/categories` 尚未套用這個 envelope，成功回應仍是各自的資源鍵（`{ favorite: {...} }`、`{ categories: [...] }` 等），但錯誤路徑因為都走 `next(createError(...))` → 同一個全域 handler，已經自動是新格式；等這兩支路由的成功回應也改套 envelope，才算真正統一。目前仍**沒有**自訂機器可讀的錯誤碼（例如 `AUTH_001`），`message` 是唯一可用的錯誤描述欄位。
+**統一回應格式**：`/auth/*`、`/gifs`、`/categories` 皆已套用統一 envelope。成功：`{ status: "success" }`，若有資料則加上 `data` 欄位（例如 `/auth/me` 的 `data: { user }`、`/gifs` 的 `data: { favorite }`），實際實作為 `lib/response.js` 的 `sendSuccess(res, data, statusCode)`。錯誤：`res.status(statusCode).json({ status, message })`，4xx（用戶端錯誤，含 Zod 驗證失敗）`status` 為 `"failed"`，5xx（伺服端錯誤）`status` 為 `"error"`，由 `app.js` 底部唯一的錯誤處理 middleware 統一產生（見上方「啟動流程」第 14 點）；`/`、`/test` 的成功回應仍為 HTML／純文字（範圍外，兩者目前都沒有實際會出錯的分支），但錯誤路徑（含頂層 404 catch-all）也一併改為同一個 JSON handler，不再有兩套錯誤格式並存。`views/error.jade` 因此不再被任何地方引用，是未清理的死碼。目前仍**沒有**自訂機器可讀的錯誤碼（例如 `AUTH_001`），`message` 是唯一可用的錯誤描述欄位。
+
+### 請求驗證（Zod）
+
+用 `zod`（`^4.4.3`）驗證 request body／路由參數，透過 `middlewares/zodValidate.js` 的 `validateBody(schema)`／`validateParams(schema)` 套用：驗證失敗會把 `ZodError` 的 `issues` 陣列組成單一字串，經 `next(createError(400, message))` 丟給既有的全域錯誤處理 middleware，跟其他手動 `next(createError(400, ...))` 走同一種錯誤形狀，不需要額外的錯誤格式邏輯。
+
+- Schema 就地定義在各路由檔（`routes/gifs.js`、`routes/categories.js`）頂部，不拆成獨立的 schema 模組——目前只有兩個檔案需要，重複的 `z.object({ id: z.uuid() })` 就地寫兩次比額外抽一層模組更符合專案的最小化慣例。
+- **`:id` 路由參數規則**：任何對應 Prisma `@db.Uuid` 欄位的路由參數（`Gif.id`、`Category.id`），一律要用 `z.object({ id: z.uuid() })` + `validateParams` 驗證。這是為了修掉一個實測發現的問題：非合法 UUID 的 `:id`（例如 `GET /gifs/not-a-uuid`）會讓 Prisma 丟出沒有 `.status` 的 `PrismaClientKnownRequestError`（code `P2023`），未驗證時會落到全域錯誤處理的 500 分支，把 DB 內部錯誤訊息洩漏給呼叫端；驗證後改回乾淨的 `400`。
+- Middleware 順序統一為 `requireAuth` → `validateParams` → `validateBody` → handler。
+- `categories` 陣列（`POST /gifs`、`PATCH /gifs/:id`）採**嚴格驗證**：只要有任一元素不是 trim 後非空的字串，整個請求 `400`；陣列內合法字串之間的去重仍由 `routes/gifs.js` 的 `normalizeCategoryNames` 處理（去重不是 shape 驗證的責任）。
+- 本專案用 zod **v4**：`z.uuid()` 是目前正確的頂層寫法，`z.string().uuid()` 是舊版（v3）寫法，雖然 4.4.3 仍相容但不建議使用。
 
 ## 認證與授權機制
 
