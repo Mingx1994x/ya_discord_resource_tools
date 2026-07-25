@@ -28,14 +28,14 @@ router.get('/discord/callback',
 
 router.get('/logout', function (req, res) {
   res.clearCookie(COOKIE_NAME, getCookieOptions());
-  res.json({ success: true });
+  res.json({ status: 'success' });
 });
 
 router.get('/me', requireAuth, function (req, res, next) {
   prisma.user.findUnique({ where: { id: req.user.sub } })
     .then(function (user) {
       if (!user) return next(createError(404, 'User not found'));
-      res.json({ user: user });
+      res.json({ status: 'success', data: { user: user } });
     })
     .catch(next);
 });
