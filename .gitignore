@@ -36,3 +36,6 @@ docs/plans/wanted/
 
 # Local-only development notes/memos (not version controlled)
 docs/notes/
+
+# Local-only PR/git drafts (not version controlled)
+docs/git/drafts/
