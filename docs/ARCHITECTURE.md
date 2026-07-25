@@ -60,8 +60,8 @@ ya-resource-app-b2e/
 8. `indexRouter`（掛載於 `/`）
 9. `testRouter`（掛載於 `/test`）
 10. `authRouter`（掛載於 `/auth`）
-11. 404 handler — 任何未被上述路由攔截的請求，透過 `http-errors` 產生 404 並丟給錯誤處理 middleware
-12. 錯誤處理 middleware — 開發模式（`app.get('env') === 'development'`）下會把完整 error 物件傳給 view，否則只給空物件；一律渲染 `views/error.jade`
+11. 404 handler — 任何未被上述路由攔截的請求，透過 `http-errors` 產生帶有訊息的 404（`createError(404, 'Route not found')`）並丟給錯誤處理 middleware
+12. 錯誤處理 middleware — 唯一一個，全域適用（`/`、`/test`、`/auth/*` 皆共用）；依 `err.status`（或 `err.statusCode`，兩者由 `createError` 一律設成同值，缺省時預設 `500`）判斷是 4xx 還是 5xx，一律回傳 JSON `{ status: "failed" | "error", message }`（見下方「API 路由總覽」的統一回應格式說明），不再渲染 `views/error.jade`；5xx 會先 `console.error(err)` 記錄完整錯誤，且開發模式（`app.get('env') === 'development'`）才會把 `err.message` 原文放進回應，否則回傳固定文字 `"Internal Server Error"`
 
 ## API 路由總覽
 
@@ -71,10 +71,10 @@ ya-resource-app-b2e/
 | `/test` | `routes/test.js` | GET | 無 | 直接 `res.send('respond with a resource')`，回傳純文字（`Content-Type: text/html`，非 JSON） |
 | `/auth/discord` | `routes/auth.js` | GET | 無 | 導向 Discord OAuth2 授權頁（`passport.authenticate('discord', { session: false })`），同時設定短效 `discord_oauth_state` cookie（CSRF 防護，見下方） |
 | `/auth/discord/callback` | `routes/auth.js` | GET | 無 | Discord 導回；驗證 `state`、換 access token、upsert `User`、簽發 JWT 寫入 `token` cookie，最後導向 `REDIRECT_URL`（前端頁面） |
-| `/auth/logout` | `routes/auth.js` | GET | 無 | 清除 `token` cookie，回傳 `{ success: true }` |
-| `/auth/me` | `routes/auth.js` | GET | 需要有效 `token` cookie | 依 JWT payload 的 `sub`（User.id）重查 Postgres，回傳 `{ user: {...} }`；未登入回傳 401（HTML 錯誤頁，見下方已知限制） |
+| `/auth/logout` | `routes/auth.js` | GET | 無 | 清除 `token` cookie，回傳 `{ status: "success" }` |
+| `/auth/me` | `routes/auth.js` | GET | 需要有效 `token` cookie | 依 JWT payload 的 `sub`（User.id）重查 Postgres，回傳 `{ status: "success", data: { user: {...} } }`；未登入回傳 401 JSON `{ status: "failed", message: "Not authenticated" }` |
 
-目前**尚未定義統一回應格式**（例如 `{ success, data, error }` 這類 envelope）：`/auth/*` 走 JSON、`/`／`/test` 走 HTML／純文字混用；若之後要開發 API-first 的後端，這是需要優先制定的規範。**已知限制**：`/auth/me` 未帶有效 cookie 時，會落到共用的錯誤處理 middleware，渲染 `views/error.jade`（HTML）而非 JSON 錯誤物件，與其他 `/auth/*` 端點的 JSON 回應格式不一致；因為目前沒有統一回應格式規範，暫不處理。
+**統一回應格式**：所有 JSON API（目前僅 `/auth/*`）共用同一個 envelope。成功：`{ status: "success" }`，若有資料則加上 `data` 欄位（例如 `/auth/me` 的 `data: { user }`）。錯誤：`res.status(statusCode).json({ status, message })`，4xx（用戶端錯誤）`status` 為 `"failed"`，5xx（伺服端錯誤）`status` 為 `"error"`，由 `app.js` 底部唯一的錯誤處理 middleware 統一產生（見上方「啟動流程」第 12 點）；`/`、`/test` 的成功回應仍為 HTML／純文字（範圍外，兩者目前都沒有實際會出錯的分支），但錯誤路徑（含頂層 404 catch-all）也一併改為同一個 JSON handler，不再有兩套錯誤格式並存。`views/error.jade` 因此不再被任何地方引用，是未清理的死碼。目前仍**沒有**自訂機器可讀的錯誤碼（例如 `AUTH_001`），`message` 是唯一可用的錯誤描述欄位。
 
 ## 認證與授權機制
 

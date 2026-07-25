@@ -7,7 +7,7 @@
 - **檔案**：`routes/index.js` + `views/index.jade`
 - **行為**：無查詢參數、無 request body。呼叫 `res.render('index', { title: 'Express' })`，`views/index.jade` 會 extends `views/layout.jade`，輸出 `<h1>Express</h1>` 與 `<p>Welcome to Express</p>`。
 - **回應格式**：`text/html`，非 JSON。
-- **錯誤情境**：目前沒有任何條件分支會導致錯誤；若 view 渲染失敗（例如 jade 語法錯誤），會被 Express 預設機制丟給 `app.js` 底部的錯誤處理 middleware，渲染 `views/error.jade` 並回傳對應 status。
+- **錯誤情境**：目前沒有任何條件分支會導致錯誤；若 view 渲染失敗（例如 jade 語法錯誤），會被 Express 預設機制丟給 `app.js` 底部的錯誤處理 middleware，回傳 JSON `{ status: "error", message }`（而非渲染 `views/error.jade`，見 [ARCHITECTURE.md](./ARCHITECTURE.md#api-路由總覽) 的統一回應格式說明；此路由成功時仍為 HTML，僅錯誤路徑走 JSON）。
 - **後續**：這是預設首頁，尚未決定實際產品用途（例如 API 服務通常首頁只回傳健康檢查資訊，或直接不需要此頁面）。
 
 ## 測試端點（`GET /test`）— 已完成（scaffold placeholder）
@@ -38,19 +38,18 @@
 ### `GET /auth/logout`
 
 - **行為**：無查詢參數、無 request body。清除 `token` cookie。
-- **回應格式**：JSON `{ "success": true }`。
+- **回應格式**：JSON `{ "status": "success" }`。
 - **錯誤情境**：無（冪等操作，即使原本沒有登入也會回傳成功）。
 
 ### `GET /auth/me`
 
 - **行為**：無查詢參數、無 request body。需帶有效 `token` cookie；`middlewares/requireAuth.js` 驗證通過後，依 JWT payload 的 `sub`（`User.id`）查詢 Postgres，回傳完整使用者資料（重查資料庫而非直接回傳 JWT payload，用於同時驗證「JWT 有效」與「資料庫有寫入」）。
-- **回應格式**：JSON `{ "user": { "id", "discordId", "username", "discriminator", "globalName", "avatar", "email", "createdAt", "updatedAt" } }`。
-- **錯誤情境**：無 `token` cookie 或 token 無效/過期 → `401`（**已知限制**：因目前無統一 JSON 錯誤格式，會渲染 HTML 版 `views/error.jade`，而非 JSON）；JWT 有效但對應使用者已被刪除 → `404`。
+- **回應格式**：JSON `{ "status": "success", "data": { "user": { "id", "discordId", "username", "discriminator", "globalName", "avatar", "email", "createdAt", "updatedAt" } } }`。
+- **錯誤情境**：無 `token` cookie 或 token 無效/過期 → `401` JSON `{ "status": "failed", "message": "Not authenticated" }` 或 `{ "status": "failed", "message": "Invalid or expired token" }`；JWT 有效但對應使用者已被刪除 → `404` JSON `{ "status": "failed", "message": "User not found" }`。
 
 ## 尚未開發
 
 - 資料庫串接目前僅有 `User` 一張表，其餘業務資料模型待開發
-- 任何形式的統一 API 回應格式（`/auth/*` 走 JSON、`/`／`/test` 走 HTML／純文字，格式不一致，見 [ARCHITECTURE.md](./ARCHITECTURE.md#api-路由總覽)）
 - 測試（單元/整合）
 - 錯誤碼規範（目前錯誤處理僅依賴 `http-errors` 產生的通用 status/message，無自訂錯誤碼）
 - `f2e` 前端尚未初始化，目前僅能透過瀏覽器直接造訪 `/auth/discord` 手動驗證登入流程（`app.js` 已加上 CORS 設定，前端建置後可直接用 `fetch(..., { credentials: 'include' })` 跨網域呼叫 `/auth/*`，見 [ARCHITECTURE.md](./ARCHITECTURE.md#認證與授權機制)）
