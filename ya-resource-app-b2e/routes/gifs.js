@@ -1,30 +1,20 @@
 import express from 'express';
 import createError from 'http-errors';
-import { z } from 'zod';
 import requireAuth from '../middlewares/requireAuth.js';
 import { validateBody, validateParams } from '../middlewares/zodValidate.js';
 import prisma from '../lib/prisma.js';
 import { sendSuccess } from '../lib/response.js';
 import { DEFAULT_CATEGORY_NAME } from '../lib/constants.js';
+import { idParamsSchema, createGifBodySchema, updateGifBodySchema } from '../lib/schemas.js';
+import { registry } from '../openapi/registry.js';
+import {
+  GifFavoriteSuccessResponseSchema,
+  GifFavoriteListSuccessResponseSchema,
+  NoDataSuccessResponseSchema,
+  FailedResponseSchema
+} from '../openapi/schemas.js';
 
 const router = express.Router();
-
-const idParamsSchema = z.object({ id: z.uuid() });
-
-// categories 陣列採嚴格驗證：任一元素不是 trim 後非空字串就整個請求 400，
-// 不再由 normalizeCategoryNames 靜默過濾髒資料（去重仍留在那邊處理）。
-const createGifBodySchema = z.object({
-  name: z.string().trim().min(1, 'name is required'),
-  gifUrl: z.string().trim().min(1, 'gifUrl is required'),
-  categories: z.array(z.string().trim().min(1, 'category name must not be blank')).optional()
-});
-
-const updateGifBodySchema = z.object({
-  name: z.string().trim().min(1, 'name must not be empty').optional(),
-  gifUrl: z.string().trim().min(1, 'gifUrl must not be empty').optional(),
-  isPublished: z.boolean().optional(),
-  categories: z.array(z.string().trim().min(1, 'category name must not be blank')).optional()
-});
 
 function normalizeCategoryNames(rawCategories) {
   const list = Array.isArray(rawCategories) ? rawCategories : [];
@@ -64,6 +54,23 @@ function upsertCategories(tx, userId, categoryNames) {
   }));
 }
 
+// registerPath 的 path 用 OpenAPI 的 {id} 語法，不是 Express 的 :id，兩者需手動保持一致
+registry.registerPath({
+  method: 'post',
+  path: '/gifs',
+  tags: ['Gifs'],
+  summary: '建立一支 GIF，並在同一 transaction 內加入目前使用者的收藏庫',
+  security: [{ cookieAuth: [] }],
+  request: {
+    body: { content: { 'application/json': { schema: createGifBodySchema } } }
+  },
+  responses: {
+    201: { description: '建立成功', content: { 'application/json': { schema: GifFavoriteSuccessResponseSchema } } },
+    400: { description: 'name/gifUrl 缺漏或空白，或 categories 陣列含非法元素', content: { 'application/json': { schema: FailedResponseSchema } } },
+    401: { description: '未登入', content: { 'application/json': { schema: FailedResponseSchema } } }
+  }
+});
+
 // 建立一隻 GIF，並在同一個 transaction 內自動生成建立者自己的 GifFavorite（含初始分類）
 router.post('/', requireAuth, validateBody(createGifBodySchema), function (req, res, next) {
   const userId = req.user.sub;
@@ -94,6 +101,19 @@ router.post('/', requireAuth, validateBody(createGifBodySchema), function (req, 
   }).catch(next);
 });
 
+registry.registerPath({
+  method: 'get',
+  path: '/gifs',
+  tags: ['Gifs'],
+  summary: '列出目前使用者的收藏庫',
+  description: '可用 ?category=<name> 依分類名稱篩選（此查詢參數目前未經 Zod 驗證，原樣傳入 Prisma where 條件）',
+  security: [{ cookieAuth: [] }],
+  responses: {
+    200: { description: '成功', content: { 'application/json': { schema: GifFavoriteListSuccessResponseSchema } } },
+    401: { description: '未登入', content: { 'application/json': { schema: FailedResponseSchema } } }
+  }
+});
+
 // 列出目前使用者的收藏庫，可用 ?category=<name> 篩選
 router.get('/', requireAuth, function (req, res, next) {
   const userId = req.user.sub;
@@ -113,6 +133,21 @@ router.get('/', requireAuth, function (req, res, next) {
   }).catch(next);
 });
 
+registry.registerPath({
+  method: 'get',
+  path: '/gifs/{id}',
+  tags: ['Gifs'],
+  summary: '取得單一 GIF（僅限目前使用者收藏庫內的項目）',
+  security: [{ cookieAuth: [] }],
+  request: { params: idParamsSchema },
+  responses: {
+    200: { description: '取得成功', content: { 'application/json': { schema: GifFavoriteSuccessResponseSchema } } },
+    400: { description: ':id 非合法 UUID', content: { 'application/json': { schema: FailedResponseSchema } } },
+    401: { description: '未登入', content: { 'application/json': { schema: FailedResponseSchema } } },
+    404: { description: '不存在或不屬於目前使用者', content: { 'application/json': { schema: FailedResponseSchema } } }
+  }
+});
+
 // 取得單一 GIF（僅限目前使用者收藏庫內的項目）
 router.get('/:id', requireAuth, validateParams(idParamsSchema), function (req, res, next) {
   const userId = req.user.sub;
@@ -125,6 +160,26 @@ router.get('/:id', requireAuth, validateParams(idParamsSchema), function (req, r
     if (!favorite) return next(createError(404, 'Gif not found'));
     sendSuccess(res, { favorite: favorite });
   }).catch(next);
+});
+
+registry.registerPath({
+  method: 'patch',
+  path: '/gifs/{id}',
+  tags: ['Gifs'],
+  summary: '更新 name/gifUrl/isPublished；若帶 categories 則整批取代（非增量新增/移除）',
+  description: 'isBlocked 刻意不在可寫欄位清單中：管理者專用，Phase 1 沒有任何端點可以改動它',
+  security: [{ cookieAuth: [] }],
+  request: {
+    params: idParamsSchema,
+    body: { content: { 'application/json': { schema: updateGifBodySchema } } }
+  },
+  responses: {
+    200: { description: '更新成功', content: { 'application/json': { schema: GifFavoriteSuccessResponseSchema } } },
+    400: { description: ':id 非合法 UUID，或 body 欄位不合法', content: { 'application/json': { schema: FailedResponseSchema } } },
+    401: { description: '未登入', content: { 'application/json': { schema: FailedResponseSchema } } },
+    403: { description: '不是這支 GIF 的建立者', content: { 'application/json': { schema: FailedResponseSchema } } },
+    404: { description: 'GIF 不存在', content: { 'application/json': { schema: FailedResponseSchema } } }
+  }
 });
 
 // 更新 name/gifUrl/isPublished；若帶 categories 則整批取代（非增量新增/移除）
@@ -176,6 +231,22 @@ router.patch('/:id', requireAuth, validateParams(idParamsSchema), validateBody(u
       });
     })
     .catch(next);
+});
+
+registry.registerPath({
+  method: 'delete',
+  path: '/gifs/{id}',
+  tags: ['Gifs'],
+  summary: '刪除 GIF（僅建立者可操作），cascade 刪除 GifFavorite 與分類關聯（Category 本身保留）',
+  security: [{ cookieAuth: [] }],
+  request: { params: idParamsSchema },
+  responses: {
+    200: { description: '刪除成功（無回傳資料）', content: { 'application/json': { schema: NoDataSuccessResponseSchema } } },
+    400: { description: ':id 非合法 UUID', content: { 'application/json': { schema: FailedResponseSchema } } },
+    401: { description: '未登入', content: { 'application/json': { schema: FailedResponseSchema } } },
+    403: { description: '不是這支 GIF 的建立者', content: { 'application/json': { schema: FailedResponseSchema } } },
+    404: { description: 'GIF 不存在', content: { 'application/json': { schema: FailedResponseSchema } } }
+  }
 });
 
 // 刪除 GIF（僅建立者可操作），cascade 刪除 GifFavorite 與分類關聯（Category 本身保留）

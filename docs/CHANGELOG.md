@@ -4,6 +4,16 @@
 
 ### Added
 
+- 新增 OpenAPI 文件（`ya-resource-app-b2e`）：導入 `@asteasolutions/zod-to-openapi`、`swagger-ui-express`、`swagger-parser`，為 `/auth/*`、`/gifs`、`/categories` 產生可互動的 API 文件。
+  - 新增 `openapi/registry.js`：`extendZodWithOpenApi(z)` 啟動 + 共用 `OpenAPIRegistry` 單例 + `cookieAuth` security scheme（對應 `requireAuth` 讀取的 `token` httpOnly cookie）。
+  - 新增 `openapi/schemas.js`：回應用 Zod schema（`User`/`Gif`/`Category`/`GifFavorite` 及成功/失敗/錯誤 envelope），皆透過 `registry.register(...)` 註冊，欄位型別對齊 `prisma/schema.prisma`（UUID 欄位用 `z.uuid()`、時間戳用 `z.iso.datetime()`、可為 `null` 的欄位用 `.nullable()`）。
+  - 抽出 `lib/schemas.js`：把原本重複定義在 `routes/gifs.js`／`routes/categories.js` 的 `idParamsSchema`，以及 `routes/gifs.js` 的 `createGifBodySchema`／`updateGifBodySchema`，集中為單一共用、有 `.openapi()` 標註的模組；`validateBody`/`validateParams` 行為不變（同一個 schema 物件，額外的 OpenAPI metadata 不影響 `.safeParse()`，已確認 `.openapi()` 回傳新實例、不會動到原本的驗證邏輯，並以 curl 迴歸測試 `GET /gifs/not-a-uuid`、`POST /gifs` 帶 `{}` 兩個案例的 400 訊息與改動前一致）。
+  - `routes/auth.js`、`routes/gifs.js`、`routes/categories.js` 就地新增 `registry.registerPath(...)` 呼叫，緊鄰對應的路由定義；`GET /auth/discord`、`GET /auth/discord/callback`（瀏覽器導向的 OAuth 流程）收錄但只標註 summary/description + `302` 回應，`/`、`/test`（非 JSON scaffold）不收錄。
+  - 新增 `openapi/document.js`：匯入三個路由檔（觸發其 `registerPath` 副作用）後，以 `OpenApiGeneratorV3` 產生 OpenAPI 3.0.0 文件；`app.js` 新增 `GET /openapi.json`（回傳文件 JSON）與 `/api-docs`（`swagger-ui-express` 渲染的互動文件，兩者皆公開不限制存取），置於既有路由掛載區塊之後、404 handler 之前。
+  - 新增 `scripts/validate-openapi.js`：以 `swagger-parser` 驗證產生的文件符合 OpenAPI 3.0 schema，透過 `pnpm run openapi:validate` 手動執行（未接入啟動流程或 CI，因專案目前無測試框架/CI）。
+  - `package.json` 新增 `dependencies`：`@asteasolutions/zod-to-openapi`（`^9.1.0`）、`swagger-ui-express`（`^5.0.1`）；新增第一個 `devDependencies` 區塊：`swagger-parser`（`^10.0.3`，僅供本機驗證腳本使用）；新增 script `openapi:validate`。
+  - 手動驗證：`pnpm start` 確認伺服器正常啟動（eager document build，schema/registerPath 有誤會在啟動時就爆出來）；curl 確認 `/openapi.json` 回傳合法 JSON 且 `pnpm run openapi:validate` 通過；瀏覽器開啟 `/api-docs` 確認 Swagger UI 正常渲染；既有 `/gifs`、`/categories`、`/auth/*` 端點以 curl 迴歸測試（含未登入 401、Zod 驗證 400、跨使用者 403、404），確認行為與回應格式皆與改動前相同。
+  - 計畫文件：`docs/plans/draft/2026-07-26-openapi-docs.md`。
 - 導入 `zod`（`^4.4.3`）做請求驗證（`ya-resource-app-b2e`）：
   - 新增 `middlewares/zodValidate.js`：`validateBody(schema)`／`validateParams(schema)`，驗證失敗轉 `next(createError(400, ...))`，套用既有的統一錯誤格式。
   - `routes/gifs.js`、`routes/categories.js` 所有帶 `:id` 的端點（`GET /gifs/:id`、`PATCH /gifs/:id`、`DELETE /gifs/:id`、`PATCH /categories/:id/default`）補上 UUID 格式驗證，修掉一個實測發現的 bug：非合法 UUID 的 `:id` 會讓 Prisma 丟出沒有 `.status` 的 `PrismaClientKnownRequestError`（code `P2023`），先前會落到全域錯誤處理的 500 分支、把 DB 內部錯誤訊息洩漏給呼叫端，現在改回乾淨的 `400`。
