@@ -143,11 +143,11 @@
 - **技術選型**：Tailwind CSS v4 + shadcn/ui（preset: `nova`，base color: `neutral`）+ react-router-dom v7，詳見 [ARCHITECTURE.md](./ARCHITECTURE.md#前端ya-resource-app-f2e)。
 - **行為**：
   - `/login`：置中卡片，含「使用 Discord 登入」按鈕（純 UI，未串接 `GET /auth/discord`）與一組靜態帳號密碼表單（`onSubmit` 僅 `preventDefault`，無實際邏輯——後端目前無本機帳密機制）。
-  - `/admin/gifs`：後台管理頁，左側為可收合展開的側邊欄（shadcn `sidebar`，`collapsible="icon"`，收合狀態以 cookie 記憶），目前僅一個導覽項目「GIF 收藏庫」；主內容區為空狀態佔位卡片。
+  - `/admin/gifs`：後台管理頁，左側為可收合展開的側邊欄（shadcn `sidebar`，`collapsible="icon"`，收合狀態以 cookie 記憶）；頂部標題收合時顯示 `LayoutDashboard` icon（展開時顯示「後台管理」文字），導覽項目僅「GIF 收藏庫」一項；側邊欄底部另有「登出」項目（`LogOut` icon），點擊僅以 `useNavigate` 導回 `/login`，**不呼叫** `GET /auth/logout`（尚未串接登入狀態）；主內容區為空狀態佔位卡片。
   - `/`、`/admin` 皆為導向用的空路由（分別導向 `/login`、`/admin/gifs`）。
 - **回應格式**：純前端畫面，無 API 呼叫。
 - **錯誤情境**：無（無非同步邏輯）。
-- **後續**：串接 `b2e` 的 `/auth/discord`、`/auth/me`、`/gifs`、`/categories` API，並加上路由保護（未登入導向 `/login`）。
+- **後續**：串接 `b2e` 的 `/auth/discord`、`/auth/me`、`/gifs`、`/categories`、`/auth/logout` API，並加上路由保護（未登入導向 `/login`）。
 
 ## f2e：暗黑模式切換 — 已完成
 

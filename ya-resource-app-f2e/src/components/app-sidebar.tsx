@@ -1,8 +1,9 @@
-import { ImageIcon } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { ImageIcon, LayoutDashboard, LogOut } from 'lucide-react'
+import { NavLink, useNavigate } from 'react-router-dom'
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -13,15 +14,15 @@ import {
 } from '@/components/ui/sidebar'
 
 function AppSidebar() {
+  const navigate = useNavigate()
+
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <div className="flex h-8 items-center px-2 text-sm font-semibold group-data-[collapsible=icon]:justify-center">
+          <LayoutDashboard className="hidden size-4 group-data-[collapsible=icon]:block" />
           <span className="group-data-[collapsible=icon]:hidden">
             後台管理
-          </span>
-          <span className="hidden group-data-[collapsible=icon]:inline">
-            後
           </span>
         </div>
       </SidebarHeader>
@@ -42,6 +43,16 @@ function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton tooltip="登出" onClick={() => navigate('/login')}>
+              <LogOut />
+              <span>登出</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
     </Sidebar>
   )
 }
