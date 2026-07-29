@@ -149,6 +149,13 @@
 - **錯誤情境**：無（無非同步邏輯）。
 - **後續**：串接 `b2e` 的 `/auth/discord`、`/auth/me`、`/gifs`、`/categories` API，並加上路由保護（未登入導向 `/login`）。
 
+## f2e：暗黑模式切換 — 已完成
+
+- **檔案**：`src/hooks/use-theme.ts`（Context + `useTheme`）、`src/components/theme-provider.tsx`、`src/components/theme-toggle.tsx`、`index.html`（防閃爍 inline script）
+- **行為**：`/login`、`/admin/gifs` 右上角皆有一顆 icon 按鈕可切換淺色/深色（僅二態，無「跟隨系統」選單）。首次造訪以 `prefers-color-scheme` 系統偏好為預設值；使用者手動切換後寫入 `localStorage`（key: `f2e-theme`），之後以手動選擇為準，並附一段 inline script 在 React 掛載前提早套用 class，避免載入瞬間閃錯誤主題。
+- **回應格式**：純前端狀態，無 API 呼叫。
+- **錯誤情境**：無。
+
 ## 尚未開發
 
 - **Phase 2（GIF 收藏庫）**：公開瀏覽其他使用者已上架（`isPublished: true`）且未被管理者封鎖（`isBlocked: false`）的 GIF；把別人已上架的 GIF 收藏進自己的庫（新增一筆指向同一個 `Gif.id` 的 `GifFavorite`，不複製 Gif 資料）；管理者封鎖 GIF 的 `requireAdmin` 端點（`User.role` 欄位已就緒，尚無中介層/端點）

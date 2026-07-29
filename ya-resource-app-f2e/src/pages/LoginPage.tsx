@@ -10,10 +10,12 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { DiscordIcon } from '@/components/icons/discord-icon'
+import { ThemeToggle } from '@/components/theme-toggle'
 
 function LoginPage() {
   return (
-    <div className="flex min-h-svh items-center justify-center bg-muted/30 p-4">
+    <div className="relative flex min-h-svh items-center justify-center bg-muted/30 p-4">
+      <ThemeToggle className="absolute top-4 right-4" />
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle>登入</CardTitle>
