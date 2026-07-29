@@ -34,7 +34,9 @@ ya-resource-app-b2e/
 │   ├── gifs.js                  # 掛載於 "/gifs"，個人 GIF 收藏庫 CRUD（Phase 1）
 │   └── categories.js            # 掛載於 "/categories"，列出目前使用者的分類
 ├── scripts/
-│   └── validate-openapi.js      # pnpm run openapi:validate：用 swagger-parser 驗證 openapi/document.js 產生的文件
+│   ├── validate-openapi.js      # pnpm run openapi:validate：用 swagger-parser 驗證 openapi/document.js 產生的文件
+│   └── generate-openapi.js      # pnpm run openapi:generate：把 openapi/document.js 產生的文件寫成靜態 openapi.json
+├── openapi.json                  # 由 generate-openapi.js 產生的靜態文件快照（暫定位置，未加入 .gitignore）
 ├── views/
 │   ├── layout.jade               # 共用 HTML layout，定義 <head> 與 block content
 │   ├── index.jade                # 首頁內容，extends layout
@@ -122,6 +124,7 @@ ya-resource-app-b2e/
 - **`openapi/document.js`**：匯入 `routes/auth.js`／`routes/gifs.js`／`routes/categories.js`（觸發其模組頂層的 `registerPath` 副作用）後，用 `OpenApiGeneratorV3` 產生文件；文件在模組頂層即建立完成，若 schema/registerPath 定義有誤，伺服器會在啟動時（`app.js` import 階段）就丟出例外而無法啟動（刻意 fail-fast）。新增路由檔時需記得把它加進這裡的 import 清單，否則其端點不會出現在文件裡。
 - **收錄範圍**：`/`、`/test`（非 JSON scaffold）不收錄；`GET /auth/discord`、`GET /auth/discord/callback`（瀏覽器導向的 OAuth 流程）收錄但只寫 summary/description + `302` 回應，並註明 Swagger UI 的 Try it out 無法完成真實登入。
 - **`scripts/validate-openapi.js`**：用 `swagger-parser` 的 `SwaggerParser.validate()` 驗證 `openapi/document.js` 產生的文件，透過 `pnpm run openapi:validate` 手動執行。刻意不做成啟動時的強制檢查——專案目前沒有 CI，文件品質檢查不該變成 production 啟動的硬性關卡。
+- **`scripts/generate-openapi.js`**：把 `buildOpenApiDocument()` 的結果以 2 空格縮排寫成靜態檔案 `ya-resource-app-b2e/openapi.json`，透過 `pnpm run openapi:generate` 手動執行；用途是不啟動伺服器也能取得目前文件內容（例如餵給其他工具）。輸出位置暫定在 `ya-resource-app-b2e/` 根目錄，尚未決定是否加入 `.gitignore`——它是可隨時從程式碼重新產生的建置產物，若不重新產生會與最新的 schema/registerPath 定義不同步。
 - **存取權限**：`/openapi.json`、`/api-docs` 皆公開、不限制存取（不加 `requireAuth`）；文件本身不含機密資訊，實際資料仍受各端點既有的 `requireAuth` 保護。
 
 ## 認證與授權機制

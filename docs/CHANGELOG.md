@@ -4,6 +4,7 @@
 
 ### Added
 
+- 新增 `scripts/generate-openapi.js`（`ya-resource-app-b2e`）：把 `openapi/document.js` 產生的文件寫成靜態檔案 `ya-resource-app-b2e/openapi.json`，透過新增的 `pnpm run openapi:generate` 手動執行；不需啟動伺服器即可取得目前文件內容。輸出位置暫定在 `ya-resource-app-b2e/` 根目錄，尚未決定是否加入 `.gitignore`。計畫文件：`docs/plans/draft/2026-07-29-generate-openapi-json.md`。
 - 新增 OpenAPI 文件（`ya-resource-app-b2e`）：導入 `@asteasolutions/zod-to-openapi`、`swagger-ui-express`、`swagger-parser`，為 `/auth/*`、`/gifs`、`/categories` 產生可互動的 API 文件。
   - 新增 `openapi/registry.js`：`extendZodWithOpenApi(z)` 啟動 + 共用 `OpenAPIRegistry` 單例 + `cookieAuth` security scheme（對應 `requireAuth` 讀取的 `token` httpOnly cookie）。
   - 新增 `openapi/schemas.js`：回應用 Zod schema（`User`/`Gif`/`Category`/`GifFavorite` 及成功/失敗/錯誤 envelope），皆透過 `registry.register(...)` 註冊，欄位型別對齊 `prisma/schema.prisma`（UUID 欄位用 `z.uuid()`、時間戳用 `z.iso.datetime()`、可為 `null` 的欄位用 `.nullable()`）。

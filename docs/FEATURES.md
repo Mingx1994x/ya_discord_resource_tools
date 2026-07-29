@@ -114,6 +114,7 @@
 
 - **收錄範圍**：`/auth/me`、`/auth/logout`、`/gifs`（含 `:id` 的四個端點）、`/categories`（含 `:id/default`）完整收錄；`GET /auth/discord`、`GET /auth/discord/callback` 收錄但只標註 summary/description 與 `302` 回應（瀏覽器導向流程，Try it out 無法完成真實登入）；`/`、`/test`（非 JSON scaffold）不收錄。
 - **驗證方式**：`pnpm run openapi:validate`（`scripts/validate-openapi.js`，用 `swagger-parser` 驗證文件符合 OpenAPI 3.0 schema）於本機手動執行，尚未接入啟動流程或 CI（專案目前無測試框架/CI，見 [TESTING.md](./TESTING.md)）。
+- **靜態文件匯出**：`pnpm run openapi:generate`（`scripts/generate-openapi.js`）把文件寫成靜態檔案 `ya-resource-app-b2e/openapi.json`，不需啟動伺服器即可取得目前文件內容；輸出位置暫定，尚未決定是否加入版控。
 
 ## 尚未開發
 
