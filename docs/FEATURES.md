@@ -137,11 +137,23 @@
 - **行為**：直接呼叫 `lib/jwt.js` 的 `signToken()`，對資料庫裡一個真實存在的 `User`（帶 `discordId` 參數則指定使用者，否則取 `prisma.user.findFirst()`）簽發合法 JWT 並印出，貼進 Postman environment 的 `token` 變數即可測試需要登入的端點，不必每次都開瀏覽器走一次 Discord OAuth。
 - **已知限制**：僅供本機開發使用，能對資料庫裡任何一個使用者簽出合法 token（等同取得該使用者完整權限），**絕不可對正式環境（Render）的 `JWT_SECRET` 執行**；需要本機 Postgres 已啟動，且至少有一名使用者透過 `/auth/discord` 登入過。
 
+## f2e：登入頁與後台管理頁畫面骨架 — 已完成（未串接 API）
+
+- **檔案**：`src/App.tsx`（路由）、`src/pages/LoginPage.tsx`、`src/layouts/AdminLayout.tsx`、`src/components/app-sidebar.tsx`、`src/pages/admin/GifLibraryPage.tsx`、`src/components/icons/discord-icon.tsx`
+- **技術選型**：Tailwind CSS v4 + shadcn/ui（preset: `nova`，base color: `neutral`）+ react-router-dom v7，詳見 [ARCHITECTURE.md](./ARCHITECTURE.md#前端ya-resource-app-f2e)。
+- **行為**：
+  - `/login`：置中卡片，含「使用 Discord 登入」按鈕（純 UI，未串接 `GET /auth/discord`）與一組靜態帳號密碼表單（`onSubmit` 僅 `preventDefault`，無實際邏輯——後端目前無本機帳密機制）。
+  - `/admin/gifs`：後台管理頁，左側為可收合展開的側邊欄（shadcn `sidebar`，`collapsible="icon"`，收合狀態以 cookie 記憶），目前僅一個導覽項目「GIF 收藏庫」；主內容區為空狀態佔位卡片。
+  - `/`、`/admin` 皆為導向用的空路由（分別導向 `/login`、`/admin/gifs`）。
+- **回應格式**：純前端畫面，無 API 呼叫。
+- **錯誤情境**：無（無非同步邏輯）。
+- **後續**：串接 `b2e` 的 `/auth/discord`、`/auth/me`、`/gifs`、`/categories` API，並加上路由保護（未登入導向 `/login`）。
+
 ## 尚未開發
 
 - **Phase 2（GIF 收藏庫）**：公開瀏覽其他使用者已上架（`isPublished: true`）且未被管理者封鎖（`isBlocked: false`）的 GIF；把別人已上架的 GIF 收藏進自己的庫（新增一筆指向同一個 `Gif.id` 的 `GifFavorite`，不複製 Gif 資料）；管理者封鎖 GIF 的 `requireAdmin` 端點（`User.role` 欄位已就緒，尚無中介層/端點）
 - 測試（單元/整合）
 - 錯誤碼規範（目前錯誤處理僅依賴 `http-errors` 產生的通用 status/message，無自訂錯誤碼）
-- `f2e` 前端尚未初始化，目前僅能透過瀏覽器/curl 手動驗證（`app.js` 已加上 CORS 設定，前端建置後可直接用 `fetch(..., { credentials: 'include' })` 跨網域呼叫，見 [ARCHITECTURE.md](./ARCHITECTURE.md#認證與授權機制)）
+- `f2e` 尚未串接任何 `b2e` API（見上方「f2e：登入頁與後台管理頁畫面骨架」），也沒有路由保護／狀態管理；`b2e` 已加上 CORS 設定，前端可直接用 `fetch(..., { credentials: 'include' })` 跨網域呼叫（見 [ARCHITECTURE.md](./ARCHITECTURE.md#認證與授權機制)）
 
 待與使用者確認具體開發目標後，此文件會逐步補齊實際功能的行為描述、查詢參數、必填欄位、業務邏輯與錯誤情境。

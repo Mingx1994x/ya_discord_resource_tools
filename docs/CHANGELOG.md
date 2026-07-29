@@ -38,6 +38,14 @@
   - `app.js` 掛載 `gifsRouter` 於 `/gifs`、`categoriesRouter` 於 `/categories`。
   - 手動以 curl + Prisma Studio 驗證：建立帶多分類的 GIF、依分類篩選、`PATCH` 整批取代分類與重複分類去重、跨使用者 `PATCH`/`DELETE` 回 `403`、刪除後 `GifFavorite` 與分類關聯消失但 `Category` 保留、未登入呼叫任一端點回 `401`。
   - 計畫文件：`docs/plans/draft/2026-07-23-gif-library.md`。
+- `ya-resource-app-f2e` 導入 Tailwind CSS v4 + shadcn/ui，並建立登入頁與後台管理頁（GIF 收藏庫）的畫面骨架：
+  - 安裝 `tailwindcss`、`@tailwindcss/vite`；`vite.config.ts` 新增 `tailwindcss()` plugin 與 `@/*` → `./src` 的 `resolve.alias`；`tsconfig.json`／`tsconfig.app.json` 同步新增 `paths` 別名（TypeScript 6 已棄用 `baseUrl`，僅設定 `paths`）。
+  - 以 `pnpm dlx shadcn@latest init`（preset: `nova`、base color: `neutral`、CSS variables）初始化 shadcn/ui，新增 `components.json`、`src/lib/utils.ts`；並新增 `sidebar`、`button`、`card`、`input`、`label`、`separator` 等元件（`src/components/ui/`，CLI 自動產生，不手動修改）。
+  - 安裝 `react-router-dom`，`src/main.tsx` 包上 `<BrowserRouter>`，`src/App.tsx` 定義路由：`/` 導向 `/login`、`/login` → `LoginPage`、`/admin` → `AdminLayout`（`/admin/gifs` → `GifLibraryPage`）。
+  - 新增 `src/pages/LoginPage.tsx`（Discord 登入按鈕 + 靜態帳密表單，皆為純 UI）、`src/components/icons/discord-icon.tsx`（shadcn/lucide 無 Discord 品牌圖示，手刻 inline SVG）、`src/layouts/AdminLayout.tsx` + `src/components/app-sidebar.tsx`（`collapsible="icon"` 側邊欄，目前僅「GIF 收藏庫」一個導覽項目）、`src/pages/admin/GifLibraryPage.tsx`（空狀態佔位頁）。
+  - 移除預設 Vite 模板檔案：`src/App.css`、`src/assets/{hero.png,react.svg,vite.svg}`、`public/icons.svg`。
+  - `eslint.config.js` 的 `globalIgnores` 新增 `src/components/ui`、`src/hooks/use-mobile.ts`（shadcn CLI 自動產生的程式碼觸發既有 `react-hooks`/`react-refresh` 規則，非本次變更引入的問題）。
+  - 本次**不含**任何 API 串接（`/auth/*`、`/gifs`、`/categories`）或路由保護。計畫文件：`docs/plans/draft/2026-07-29-f2e-tailwind-shadcn-init.md`。
 - 新增 CORS 設定（`ya-resource-app-b2e`）：`app.js` 新增 `cors` middleware（`dependencies`），允許的 origin 由 `new URL(process.env.REDIRECT_URL).origin` 解析而來、`credentials: true`，讓前端未來可用 `fetch(..., { credentials: 'include' })` 跨網域呼叫 `/auth/*` 並帶上 `token` cookie。手動用 claude-in-chrome 驗證：走完 Discord 登入後，在前端頁面 context 呼叫 `/auth/me` 成功取回使用者 JSON（先前無 CORS 設定時會被瀏覽器擋下）。
 - 新增 Discord OAuth2 第三方登入（`ya-resource-app-b2e`）：
   - 新增 PostgreSQL + Prisma（`prisma/schema.prisma` 定義 `User` model：`discordId`、`username`、`discriminator`、`globalName`、`avatar`、`email` 等欄位）。

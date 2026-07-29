@@ -259,3 +259,50 @@ Join model，代表「這支 GIF 在這個使用者的收藏庫裡」，是 `Gif
 - **需在 Render dashboard 手動設定的環境變數**：`NODE_ENV=production`（Render **不會自動設定**，見上方「認證與授權機制」的 cookie flags 說明）、`DATABASE_URL`、`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`DISCORD_CALLBACK_URL`（改為 Render 服務的 `onrender.com` 網址，且需回頭在 Discord Developer Portal 的 Redirects 補登記）、`JWT_SECRET`、`JWT_EXPIRES_IN`、`REDIRECT_URL`（改為 `f2e` 部署後的實際網址；因為 CORS 允許的 origin 是從這個值解析出來的，改這一個變數會同時修正登入後導向與 CORS 允許來源，兩者不會不同步）。
 
 **`docker-compose.yml` 與此部署流程無關**：它只是本機開發用來起一個本機 Postgres 的工具，Render 不會讀取也不會執行它。本機與 Render 兩邊之所以能共用同一份 Prisma schema／程式碼，是因為連線字串完全透過 `DATABASE_URL` 環境變數注入，從未寫死在程式碼或 compose 設定裡——本機接 `docker-compose.yml` 起的 Postgres，Render 接 Render Postgres，程式碼本身不需要因為部署環境而改動。
+
+## 前端（ya-resource-app-f2e）
+
+### 技術棧
+
+| 項目 | 選型 |
+| --- | --- |
+| 建置工具 | Vite 8 |
+| 框架 | React 19 + TypeScript 6 |
+| CSS | Tailwind CSS v4（CSS-first，`@tailwindcss/vite` 外掛，無 `tailwind.config.js`/`postcss.config.js`） |
+| UI 元件庫 | shadcn/ui（preset: `nova`，base color: `neutral`，CSS variables 啟用；元件安裝於 `src/components/ui/`） |
+| 路由 | react-router-dom v7（宣告式 `<BrowserRouter>` + `<Routes>`） |
+| 路徑別名 | `@/*` → `./src`（`tsconfig.json`/`tsconfig.app.json` 的 `paths` + `vite.config.ts` 的 `resolve.alias`） |
+
+### 目錄結構
+
+```
+ya-resource-app-f2e/
+├── components.json              # shadcn CLI 設定
+├── vite.config.ts               # react() + tailwindcss() plugin、@/* alias
+├── src/
+│   ├── main.tsx                 # ReactDOM root，包 <BrowserRouter>
+│   ├── App.tsx                  # <Routes> 路由定義
+│   ├── index.css                # @import "tailwindcss" + shadcn CSS variables
+│   ├── lib/utils.ts             # shadcn cn() helper
+│   ├── components/
+│   │   ├── ui/                  # shadcn CLI 自動產生，不手動修改
+│   │   ├── app-sidebar.tsx      # 後台側邊欄組合元件
+│   │   └── icons/discord-icon.tsx
+│   ├── layouts/AdminLayout.tsx  # SidebarProvider + AppSidebar + SidebarInset + <Outlet />
+│   └── pages/
+│       ├── LoginPage.tsx
+│       └── admin/GifLibraryPage.tsx
+```
+
+### 路由對應
+
+| 路徑 | 頁面 | 說明 |
+| --- | --- | --- |
+| `/` | - | 導向 `/login` |
+| `/login` | `LoginPage` | Discord 登入按鈕 + 靜態帳密表單（純 UI，未 wiring） |
+| `/admin` | `AdminLayout` | Layout route，`index` 導向 `/admin/gifs` |
+| `/admin/gifs` | `GifLibraryPage` | GIF 收藏庫佔位頁（空狀態卡片） |
+
+### 目前限制
+
+畫面骨架已完成，**尚未串接任何 API**：登入頁的 Discord 按鈕、帳密表單，以及 GIF 收藏庫頁面皆為靜態 UI，不會呼叫 `b2e` 的 `/auth/*`、`/gifs`、`/categories` 端點，也沒有路由保護（auth guard）。後端 CORS 已針對前端網域設定完成（見上方「認證與授權機制」），串接時可直接用 `fetch(..., { credentials: 'include' })` 呼叫。
