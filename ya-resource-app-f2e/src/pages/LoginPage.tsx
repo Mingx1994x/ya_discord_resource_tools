@@ -1,10 +1,4 @@
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -18,21 +12,9 @@ function LoginPage() {
       <ThemeToggle className="absolute top-4 right-4" />
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle>登入</CardTitle>
-          <CardDescription>登入以管理你的 GIF 收藏庫</CardDescription>
+          <CardTitle className="text-center">登入</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <Button variant="outline" className="w-full">
-            <DiscordIcon className="size-4" />
-            使用 Discord 登入
-          </Button>
-
-          <div className="flex items-center gap-2">
-            <Separator className="flex-1" />
-            <span className="text-xs text-muted-foreground">或</span>
-            <Separator className="flex-1" />
-          </div>
-
           <form
             className="flex flex-col gap-4"
             onSubmit={(event) => event.preventDefault()}
@@ -49,6 +31,17 @@ function LoginPage() {
               登入
             </Button>
           </form>
+
+          <div className="flex items-center gap-2">
+            <Separator className="flex-1" />
+            <span className="text-xs text-muted-foreground">或</span>
+            <Separator className="flex-1" />
+          </div>
+
+          <Button variant="outline" className="w-full">
+            <DiscordIcon className="size-4" />
+            使用 Discord 登入
+          </Button>
         </CardContent>
       </Card>
     </div>

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `ya-resource-app-f2e` 的 `LoginPage.tsx` 調整版面：`CardTitle`「登入」置中並移除 `CardDescription`（原「登入以管理你的 GIF 收藏庫」說明文字）；帳號密碼表單與「使用 Discord 登入」按鈕順序對調，改為表單在上、分隔線「或」、Discord 按鈕在下。
+
 ### Added
 
 - 新增 Postman collection/environment 匯出（`ya-resource-app-b2e`）：把 `openapi/document.js` 產生的文件轉成可直接匯入 Postman 的 collection，取代原本只能在 Postman App 手動 Import 一次、無法版控分享的做法。
