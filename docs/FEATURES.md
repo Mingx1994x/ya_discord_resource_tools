@@ -139,7 +139,7 @@
 
 ## f2e：登入頁與後台管理頁畫面骨架 — 已完成（未串接 API）
 
-- **檔案**：`src/App.tsx`（路由）、`src/pages/LoginPage.tsx`、`src/layouts/AdminLayout.tsx`、`src/components/app-sidebar.tsx`、`src/pages/admin/GifLibraryPage.tsx`、`src/components/icons/discord-icon.tsx`
+- **檔案**：`src/router.tsx`（路由，plain object router）、`src/pages/LoginPage.tsx`、`src/layouts/AdminLayout.tsx`、`src/components/app-sidebar.tsx`、`src/pages/admin/GifLibraryPage.tsx`、`src/components/icons/discord-icon.tsx`
 - **技術選型**：Tailwind CSS v4 + shadcn/ui（preset: `nova`，base color: `neutral`）+ react-router-dom v7，詳見 [ARCHITECTURE.md](./ARCHITECTURE.md#前端ya-resource-app-f2e)。
 - **行為**：
   - `/login`：置中卡片，標題「登入」置中；由上而下依序為靜態帳號密碼表單（`onSubmit` 僅 `preventDefault`，無實際邏輯——後端目前無本機帳密機制）、分隔線「或」、「使用 Discord 登入」按鈕（純 UI，未串接 `GET /auth/discord`）。

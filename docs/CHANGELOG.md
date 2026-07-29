@@ -4,6 +4,7 @@
 
 ### Changed
 
+- `ya-resource-app-f2e` 路由改為 Plain Object Router：新增 `src/router.tsx`（`RouteObject[]` 陣列 + `createBrowserRouter`），移除 `src/App.tsx`（原本用 JSX `<Routes>`/`<Route>` 宣告路由）；`main.tsx` 改用 `<RouterProvider router={router} />`，不再需要 `<BrowserRouter>`。路由對應本身不變（`/` 導向 `/login`、`/admin` 導向 `/admin/gifs`）。
 - `ya-resource-app-f2e` 的 `LoginPage.tsx` 調整版面：`CardTitle`「登入」置中並移除 `CardDescription`（原「登入以管理你的 GIF 收藏庫」說明文字）；帳號密碼表單與「使用 Discord 登入」按鈕順序對調，改為表單在上、分隔線「或」、Discord 按鈕在下。
 
 ### Added

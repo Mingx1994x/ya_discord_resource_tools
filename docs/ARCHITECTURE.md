@@ -270,7 +270,7 @@ Join model，代表「這支 GIF 在這個使用者的收藏庫裡」，是 `Gif
 | 框架 | React 19 + TypeScript 6 |
 | CSS | Tailwind CSS v4（CSS-first，`@tailwindcss/vite` 外掛，無 `tailwind.config.js`/`postcss.config.js`） |
 | UI 元件庫 | shadcn/ui（preset: `nova`，base color: `neutral`，CSS variables 啟用；元件安裝於 `src/components/ui/`） |
-| 路由 | react-router-dom v7（宣告式 `<BrowserRouter>` + `<Routes>`） |
+| 路由 | react-router-dom v7，物件路由（`createBrowserRouter` + `RouteObject[]`，非 JSX `<Routes>`）+ `<RouterProvider>` |
 | 路徑別名 | `@/*` → `./src`（`tsconfig.json`/`tsconfig.app.json` 的 `paths` + `vite.config.ts` 的 `resolve.alias`） |
 
 ### 目錄結構
@@ -279,14 +279,20 @@ Join model，代表「這支 GIF 在這個使用者的收藏庫裡」，是 `Gif
 ya-resource-app-f2e/
 ├── components.json              # shadcn CLI 設定
 ├── vite.config.ts               # react() + tailwindcss() plugin、@/* alias
+├── index.html                   # 防閃爍 inline script（React 掛載前依 localStorage/系統偏好套用 dark class）
 ├── src/
-│   ├── main.tsx                 # ReactDOM root，包 <BrowserRouter>
-│   ├── App.tsx                  # <Routes> 路由定義
-│   ├── index.css                # @import "tailwindcss" + shadcn CSS variables
+│   ├── main.tsx                 # ReactDOM root，<RouterProvider router={router} />
+│   ├── router.tsx               # RouteObject[] 路由定義（plain object router）+ createBrowserRouter
+│   ├── index.css                # @import "tailwindcss" + shadcn CSS variables（含 .dark）
 │   ├── lib/utils.ts             # shadcn cn() helper
+│   ├── hooks/
+│   │   ├── use-mobile.ts        # shadcn CLI 自動產生，不手動修改
+│   │   └── use-theme.ts         # ThemeProviderContext + useTheme（與 theme-provider.tsx 分檔以符合 react-refresh/only-export-components）
 │   ├── components/
 │   │   ├── ui/                  # shadcn CLI 自動產生，不手動修改
-│   │   ├── app-sidebar.tsx      # 後台側邊欄組合元件
+│   │   ├── app-sidebar.tsx      # 後台側邊欄組合元件（含收合圖示、登出項目）
+│   │   ├── theme-provider.tsx   # 暗黑模式 Context Provider
+│   │   ├── theme-toggle.tsx     # 暗黑模式切換按鈕
 │   │   └── icons/discord-icon.tsx
 │   ├── layouts/AdminLayout.tsx  # SidebarProvider + AppSidebar + SidebarInset + <Outlet />
 │   └── pages/
