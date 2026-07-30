@@ -4,6 +4,13 @@
 
 ### Changed
 
+- `ya-resource-app-f2e` 串接第一段真實登入流程（Discord 登入導向、側邊欄使用者資訊、真正登出）：
+  - `src/pages/LoginPage.tsx`：「使用 Discord 登入」按鈕改成 `Button asChild` 包 `<a href={discordLoginUrl}>`（`src/api/auth.ts`），點擊會整頁導向 `GET /auth/discord`。
+  - `src/components/app-sidebar.tsx`：`SidebarFooter` 呼叫 `useMe()` 顯示登入者的 Discord 頭像／暱稱（`globalName ?? username`），loading 顯示 `Skeleton` 佔位，401（未登入）時靜默不顯示這一列；既有的登出按鈕改呼叫真正的 `useLogout()`（`GET /auth/logout`），成功後才 `navigate('/login')`，處理中 `disabled`。
+  - 新增 `src/lib/discord.ts`：`getDiscordAvatarUrl(user)` 組 Discord CDN 頭像網址（`https://cdn.discordapp.com/avatars/{discordId}/{avatar}.png`），無頭像時交給 `AvatarFallback` 顯示暱稱首字。
+  - 新增 shadcn `avatar` 元件（`pnpm dlx shadcn@latest add avatar` → `src/components/ui/avatar.tsx`）。
+  - 手動驗證：瀏覽器點擊 Discord 按鈕確認導向真實 `https://discord.com/oauth2/authorize`（`client_id`/`redirect_uri`/`scope` 皆與 `.env` 一致）；未登入狀態訪問 `/admin/gifs` 確認側邊欄靜默降級、無 console 錯誤。完整登入後的頭像顯示與登出流程因本機 Postgres 未啟動未能端到端驗證（`GET /auth/me` 500，`PrismaClientInitializationError: Can't reach database server`，屬環境限制非程式問題）。
+  - 計畫文件：`docs/plans/archive/2026-07-30-f2e-discord-login-redirect.md`。
 - `ya-resource-app-f2e` 路由改為 Plain Object Router：新增 `src/router.tsx`（`RouteObject[]` 陣列 + `createBrowserRouter`），移除 `src/App.tsx`（原本用 JSX `<Routes>`/`<Route>` 宣告路由）；`main.tsx` 改用 `<RouterProvider router={router} />`，不再需要 `<BrowserRouter>`。路由對應本身不變（`/` 導向 `/login`、`/admin` 導向 `/admin/gifs`）。
 - `ya-resource-app-f2e` 的 `LoginPage.tsx` 調整版面：`CardTitle`「登入」置中並移除 `CardDescription`（原「登入以管理你的 GIF 收藏庫」說明文字）；帳號密碼表單與「使用 Discord 登入」按鈕順序對調，改為表單在上、分隔線「或」、Discord 按鈕在下。
 

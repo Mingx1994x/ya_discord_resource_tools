@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { DiscordIcon } from '@/components/icons/discord-icon'
 import { ThemeToggle } from '@/components/theme-toggle'
+import { discordLoginUrl } from '@/api/auth'
 
 function LoginPage() {
   return (
@@ -38,9 +39,11 @@ function LoginPage() {
             <Separator className="flex-1" />
           </div>
 
-          <Button variant="outline" className="w-full">
-            <DiscordIcon className="size-4" />
-            使用 Discord 登入
+          <Button asChild variant="outline" className="w-full">
+            <a href={discordLoginUrl}>
+              <DiscordIcon className="size-4" />
+              使用 Discord 登入
+            </a>
           </Button>
         </CardContent>
       </Card>
