@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ImageOffIcon, TriangleAlertIcon } from 'lucide-react'
 import { CategoryTagBar } from '@/components/gif-library/category-tag-bar'
 import { GifCard } from '@/components/gif-library/gif-card'
@@ -8,7 +8,20 @@ import { useCategories } from '@/hooks/api/use-categories'
 import { useGifs } from '@/hooks/api/use-gifs'
 
 function GifLibraryPage() {
-  const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const selectedCategory = searchParams.get('category') || undefined
+
+  function handleSelectCategory(category: string | undefined) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (category) {
+        next.set('category', category)
+      } else {
+        next.delete('category')
+      }
+      return next
+    })
+  }
 
   const categoriesQuery = useCategories()
   const gifsQuery = useGifs(selectedCategory)
@@ -26,7 +39,7 @@ function GifLibraryPage() {
       <CategoryTagBar
         categories={categories}
         selectedCategory={selectedCategory}
-        onSelect={setSelectedCategory}
+        onSelect={handleSelectCategory}
       />
 
       {gifsQuery.isPending ? (
@@ -56,7 +69,12 @@ function GifLibraryPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {favorites.map((favorite) => (
-            <GifCard key={favorite.id} favorite={favorite} categories={categories} />
+            <GifCard
+              key={favorite.id}
+              favorite={favorite}
+              categories={categories}
+              activeCategory={selectedCategory}
+            />
           ))}
         </div>
       )}

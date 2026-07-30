@@ -3,15 +3,17 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardTitle } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 import { GifManageDialog } from './gif-manage-dialog'
 import type { Category, GifFavorite } from '@/types/api'
 
 interface GifCardProps {
   favorite: GifFavorite
   categories: Category[]
+  activeCategory?: string
 }
 
-function GifCard({ favorite, categories }: GifCardProps) {
+function GifCard({ favorite, categories, activeCategory }: GifCardProps) {
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(favorite.gif.gifUrl)
@@ -34,7 +36,11 @@ function GifCard({ favorite, categories }: GifCardProps) {
         {favorite.categories.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {favorite.categories.map((category) => (
-              <Badge key={category.id} variant="secondary">
+              <Badge
+                key={category.id}
+                variant="secondary"
+                className={cn(category.name === activeCategory && 'ring-2 ring-primary')}
+              >
                 {category.name}
               </Badge>
             ))}
