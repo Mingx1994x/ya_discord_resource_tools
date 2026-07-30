@@ -18,6 +18,15 @@
   - `.gitignore` 新增 `ya-resource-app-b2e/postman/`：`postman/collection.json`、`postman/environment.json` 皆為本機產物，決定不進版控（`collection.json` 可隨時重新產生，`environment.json` 雖手刻但不含機密，比照 `docs/notes/`／`docs/plans/` 既有慣例處理）。
   - 手動驗證：`pnpm run postman:export` 產生合法 JSON；`pnpm run mint-token` 產生合法 JWT；用 curl 帶 `Cookie: token=<jwt>` 對 `GET /auth/me`、`GET /gifs`、`GET /categories` 皆回 `200` 且資料正確，不帶 cookie 則回 `401`，確認 collection 依賴的 cookie jar 驗證機制正確無誤。
   - 計畫文件：`docs/plans/draft/2026-07-27-postman-export.md`（完成後移至 `docs/plans/archive/`）。
+- `ya-resource-app-f2e` 導入 `axios` + `@tanstack/react-query`，拆分出 API 層與 Hook 層（僅基礎建設，`LoginPage`／`GifLibraryPage` 畫面尚未串接）：
+  - 新增 `src/lib/api-client.ts`：axios 實例（`withCredentials: true`，對應後端 httpOnly cookie 驗證），response interceptor 把錯誤正規化成 `ApiError`（訊息取後端 `FailedResponse`/`ErrorResponse` 的 `message`）；成功回應不在這層 unwrap，由各 API 函式自行解開。
+  - 新增 `src/lib/query-client.ts`：`QueryClient` 實例；`main.tsx` 包上 `<QueryClientProvider>`，並在 `import.meta.env.DEV` 時掛 `<ReactQueryDevtools>`。
+  - 新增 `src/types/api.ts`：對照 `ya-resource-app-b2e/openapi.json` 的 `components.schemas` 手寫的型別（`User`/`Gif`/`Category`/`GifFavorite`/`CreateGifBody`/`UpdateGifBody`/`SuccessResponse<T>` 等），不使用 codegen 工具。
+  - 新增 `src/api/`：`auth.ts`（`getMe`/`logout`/`discordLoginUrl`）、`gifs.ts`（`listGifs`/`getGif`/`createGif`/`updateGif`/`deleteGif`）、`categories.ts`（`listCategories`/`setDefaultCategory`）、`query-keys.ts`（query key 工廠）。
+  - 新增 `src/hooks/api/`：`use-auth.ts`（`useMe`/`useLogout`）、`use-gifs.ts`（`useGifs`/`useGif`/`useCreateGif`/`useUpdateGif`/`useDeleteGif`）、`use-categories.ts`（`useCategories`/`useSetDefaultCategory`），mutation 成功後皆 `invalidateQueries` 對應的 query key。
+  - 新增 `.env.example`（`VITE_API_BASE_URL`），`.gitignore` 補上 `.env`（前後端是各自獨立的 Render service，用絕對網址而非 dev proxy 呼叫後端）。
+  - `package.json` 新增 `axios`、`@tanstack/react-query`；`devDependencies` 新增 `@tanstack/react-query-devtools`。
+  - 計畫文件：`docs/plans/archive/2026-07-30-f2e-axios-react-query.md`。
 - 新增 `scripts/generate-openapi.js`（`ya-resource-app-b2e`）：把 `openapi/document.js` 產生的文件寫成靜態檔案 `ya-resource-app-b2e/openapi.json`，透過新增的 `pnpm run openapi:generate` 手動執行；不需啟動伺服器即可取得目前文件內容。輸出位置暫定在 `ya-resource-app-b2e/` 根目錄，尚未決定是否加入 `.gitignore`。計畫文件：`docs/plans/draft/2026-07-29-generate-openapi-json.md`。
 - 新增 OpenAPI 文件（`ya-resource-app-b2e`）：導入 `@asteasolutions/zod-to-openapi`、`swagger-ui-express`、`swagger-parser`，為 `/auth/*`、`/gifs`、`/categories` 產生可互動的 API 文件。
   - 新增 `openapi/registry.js`：`extendZodWithOpenApi(z)` 啟動 + 共用 `OpenAPIRegistry` 單例 + `cookieAuth` security scheme（對應 `requireAuth` 讀取的 `token` httpOnly cookie）。

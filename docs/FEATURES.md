@@ -149,6 +149,15 @@
 - **錯誤情境**：無（無非同步邏輯）。
 - **後續**：串接 `b2e` 的 `/auth/discord`、`/auth/me`、`/gifs`、`/categories`、`/auth/logout` API，並加上路由保護（未登入導向 `/login`）。
 
+## f2e：API／Hook 層基礎建設 — 已完成（未串接畫面）
+
+- **檔案**：`src/lib/api-client.ts`（axios 實例）、`src/lib/query-client.ts`（`QueryClient`）、`src/types/api.ts`（手寫型別）、`src/api/{auth,gifs,categories,query-keys}.ts`（API 呼叫層）、`src/hooks/api/{use-auth,use-gifs,use-categories}.ts`（React Query hooks）、`src/main.tsx`（掛 `QueryClientProvider` + `ReactQueryDevtools`）
+- **技術選型**：`axios`（`withCredentials: true`，對應後端 httpOnly cookie 驗證）+ `@tanstack/react-query` v5 + `@tanstack/react-query-devtools`（僅 `import.meta.env.DEV` 掛載）；型別對照 `ya-resource-app-b2e/openapi.json` 手寫，不使用 codegen 工具。`VITE_API_BASE_URL` 環境變數（新增 `.env.example`）指向後端絕對網址，因前後端是各自獨立的 Render service，無法用 Vite dev proxy 或相對路徑。
+- **行為**：對應 `openapi.json` 全部端點——`getMe`/`logout`（`auth.ts`，`GET /auth/discord` 因是瀏覽器整頁導向的 OAuth flow，只提供 `discordLoginUrl` 常數不走 axios）、`listGifs`/`getGif`/`createGif`/`updateGif`/`deleteGif`（`gifs.ts`）、`listCategories`/`setDefaultCategory`（`categories.ts`）。錯誤處理：`api-client.ts` 的 response interceptor 把 axios 錯誤正規化成 `ApiError`（帶 `status`，訊息取後端 `FailedResponse`/`ErrorResponse` 的 `message`），成功回應不在這層 unwrap，由各 API 函式自行用 `SuccessResponse<T>` 泛型解開 `data.data`。Mutation hooks（`useCreateGif`/`useUpdateGif`/`useDeleteGif`/`useSetDefaultCategory`）成功後會 `invalidateQueries` 對應的 query key。
+- **回應格式**：純基礎建設，`LoginPage`／`GifLibraryPage` 畫面尚未呼叫這些 hook。
+- **錯誤情境**：無（尚未有元件實際觸發呼叫）。
+- **後續**：把 `LoginPage`（Discord 登入按鈕、`useMe` 判斷登入狀態）、`GifLibraryPage`（`useGifs`/`useCategories` 顯示真實資料、CRUD 操作）串上這些 hook，並加上路由保護（auth guard）。
+
 ## f2e：暗黑模式切換 — 已完成
 
 - **檔案**：`src/hooks/use-theme.ts`（Context + `useTheme`）、`src/components/theme-provider.tsx`、`src/components/theme-toggle.tsx`、`index.html`（防閃爍 inline script）
@@ -161,6 +170,6 @@
 - **Phase 2（GIF 收藏庫）**：公開瀏覽其他使用者已上架（`isPublished: true`）且未被管理者封鎖（`isBlocked: false`）的 GIF；把別人已上架的 GIF 收藏進自己的庫（新增一筆指向同一個 `Gif.id` 的 `GifFavorite`，不複製 Gif 資料）；管理者封鎖 GIF 的 `requireAdmin` 端點（`User.role` 欄位已就緒，尚無中介層/端點）
 - 測試（單元/整合）
 - 錯誤碼規範（目前錯誤處理僅依賴 `http-errors` 產生的通用 status/message，無自訂錯誤碼）
-- `f2e` 尚未串接任何 `b2e` API（見上方「f2e：登入頁與後台管理頁畫面骨架」），也沒有路由保護／狀態管理；`b2e` 已加上 CORS 設定，前端可直接用 `fetch(..., { credentials: 'include' })` 跨網域呼叫（見 [ARCHITECTURE.md](./ARCHITECTURE.md#認證與授權機制)）
+- `f2e` 已有 API／Hook 層基礎建設（見上方「f2e：API／Hook 層基礎建設」），但 `LoginPage`／`GifLibraryPage` 畫面本身尚未呼叫這些 hook，也沒有路由保護／狀態管理
 
 待與使用者確認具體開發目標後，此文件會逐步補齊實際功能的行為描述、查詢參數、必填欄位、業務邏輯與錯誤情境。
