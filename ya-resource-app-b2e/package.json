@@ -5,9 +5,12 @@
   "type": "module",
   "scripts": {
     "start": "node ./bin/www",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "openapi:validate": "node ./scripts/validate-openapi.js",
+    "openapi:generate": "node ./scripts/generate-openapi.js"
   },
   "dependencies": {
+    "@asteasolutions/zod-to-openapi": "^9.1.0",
     "@prisma/client": "^6.19.3",
     "cookie-parser": "~1.4.4",
     "cors": "^2.8.6",
@@ -21,6 +24,10 @@
     "passport": "^0.7.0",
     "passport-discord-auth": "^1.2.0",
     "prisma": "^6.19.3",
+    "swagger-ui-express": "^5.0.1",
     "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "swagger-parser": "^10.0.3"
   }
 }

@@ -94,6 +94,28 @@
 - **回應格式**：JSON `{ "status": "success", "data": { "category": {...} } }`（更新後的分類，`isDefault: true`）。
 - **錯誤情境**：`:id` 非合法 UUID → `400`；分類不存在 → `404`；分類存在但不屬於目前使用者 → `403`；未登入 → `401`。
 
+## OpenAPI 文件 — 已完成
+
+- **檔案**：`openapi/registry.js` + `openapi/schemas.js` + `openapi/document.js` + `lib/schemas.js` + `scripts/validate-openapi.js`，`routes/auth.js`／`routes/gifs.js`／`routes/categories.js` 新增 `registerPath` 呼叫，`app.js` 掛載 `/openapi.json`、`/api-docs`。
+- **技術選型**：`@asteasolutions/zod-to-openapi`（從既有 Zod schema 產生 OpenAPI 文件）、`swagger-ui-express`（互動式文件頁面）、`swagger-parser`（驗證產生的文件），皆為使用者指定。技術細節見 [ARCHITECTURE.md「OpenAPI 文件」](./ARCHITECTURE.md#openapi-文件)。
+- **背景**：`/auth`、`/gifs`、`/categories` 的 API 規格原本只存在於 `docs/ARCHITECTURE.md` 的文字表格與程式碼本身，沒有機器可讀、可互動測試的文件；本功能讓既有的 Zod 驗證 schema 直接成為文件來源（單一事實來源），同時抽出 `lib/schemas.js` 消除 `routes/gifs.js`／`routes/categories.js` 原本重複定義的 `idParamsSchema`。
+
+### `GET /openapi.json`
+
+- **行為**：無查詢參數、無 request body。回傳 `openapi/document.js` 在模組載入時建立好的 OpenAPI 3.0.0 文件物件。公開，不限制存取。
+- **回應格式**：JSON，符合 OpenAPI 3.0 規格（`openapi`/`info`/`paths`/`components.schemas` 等欄位）。
+- **錯誤情境**：無（文件在伺服器啟動時就已建立完成；若 schema/registerPath 定義有誤，會在啟動階段丟出例外導致伺服器無法啟動，不會有「執行期才發現文件損壞」的情況）。
+
+### `GET /api-docs`
+
+- **行為**：無查詢參數、無 request body。由 `swagger-ui-express` 讀取 `openApiDocument` 渲染互動式文件頁面，含「Try it out」可直接送出請求（同源，會自動帶上 `token` httpOnly cookie）。公開，不限制存取。
+- **回應格式**：`text/html`（Swagger UI 頁面），底下另有數個靜態資源子路徑（JS/CSS）。
+- **錯誤情境**：無。
+
+- **收錄範圍**：`/auth/me`、`/auth/logout`、`/gifs`（含 `:id` 的四個端點）、`/categories`（含 `:id/default`）完整收錄；`GET /auth/discord`、`GET /auth/discord/callback` 收錄但只標註 summary/description 與 `302` 回應（瀏覽器導向流程，Try it out 無法完成真實登入）；`/`、`/test`（非 JSON scaffold）不收錄。
+- **驗證方式**：`pnpm run openapi:validate`（`scripts/validate-openapi.js`，用 `swagger-parser` 驗證文件符合 OpenAPI 3.0 schema）於本機手動執行，尚未接入啟動流程或 CI（專案目前無測試框架/CI，見 [TESTING.md](./TESTING.md)）。
+- **靜態文件匯出**：`pnpm run openapi:generate`（`scripts/generate-openapi.js`）把文件寫成靜態檔案 `ya-resource-app-b2e/openapi.json`，不需啟動伺服器即可取得目前文件內容；輸出位置暫定，尚未決定是否加入版控。
+
 ## 尚未開發
 
 - **Phase 2（GIF 收藏庫）**：公開瀏覽其他使用者已上架（`isPublished: true`）且未被管理者封鎖（`isBlocked: false`）的 GIF；把別人已上架的 GIF 收藏進自己的庫（新增一筆指向同一個 `Gif.id` 的 `GifFavorite`，不複製 Gif 資料）；管理者封鎖 GIF 的 `requireAdmin` 端點（`User.role` 欄位已就緒，尚無中介層/端點）
