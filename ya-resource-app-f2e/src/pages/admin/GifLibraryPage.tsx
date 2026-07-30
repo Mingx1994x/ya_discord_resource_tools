@@ -1,21 +1,65 @@
-import { ImageOffIcon } from 'lucide-react'
+import { useState } from 'react'
+import { ImageOffIcon, TriangleAlertIcon } from 'lucide-react'
+import { CategoryTagBar } from '@/components/gif-library/category-tag-bar'
+import { GifCard } from '@/components/gif-library/gif-card'
 import { Card, CardContent } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useCategories } from '@/hooks/api/use-categories'
+import { useGifs } from '@/hooks/api/use-gifs'
 
 function GifLibraryPage() {
+  const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined)
+
+  const categoriesQuery = useCategories()
+  const gifsQuery = useGifs(selectedCategory)
+
+  const categories = categoriesQuery.data ?? []
+  const favorites = gifsQuery.data ?? []
+
   return (
     <div className="flex flex-col gap-4">
       <div>
         <h2 className="text-lg font-semibold">GIF 收藏庫</h2>
-        <p className="text-sm text-muted-foreground">
-          管理你收藏的 GIF 與分類。
-        </p>
+        <p className="text-sm text-muted-foreground">管理你收藏的 GIF 與分類。</p>
       </div>
-      <Card>
-        <CardContent className="flex flex-col items-center gap-2 py-12 text-center text-muted-foreground">
-          <ImageOffIcon className="size-8" />
-          <p className="text-sm">尚未串接 API，這裡之後會顯示你的 GIF 收藏。</p>
-        </CardContent>
-      </Card>
+
+      <CategoryTagBar
+        categories={categories}
+        selectedCategory={selectedCategory}
+        onSelect={setSelectedCategory}
+      />
+
+      {gifsQuery.isPending ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <Skeleton key={index} className="aspect-square w-full" />
+          ))}
+        </div>
+      ) : gifsQuery.isError ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-12 text-center text-muted-foreground">
+            <TriangleAlertIcon className="size-8" />
+            <p className="text-sm">
+              {gifsQuery.error instanceof Error ? gifsQuery.error.message : '載入 GIF 收藏庫失敗'}
+            </p>
+          </CardContent>
+        </Card>
+      ) : favorites.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-12 text-center text-muted-foreground">
+            <ImageOffIcon className="size-8" />
+            <p className="text-sm">
+              {selectedCategory ? '這個分類還沒有 GIF。' : '這裡還沒有收藏的 GIF。'}
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {favorites.map((favorite) => (
+            <GifCard key={favorite.id} favorite={favorite} categories={categories} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }

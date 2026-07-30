@@ -84,7 +84,7 @@
 
 ### `GET /categories`
 
-- **行為**：列出目前使用者名下所有分類（依名稱排序），供前端下拉/自動完成使用。分類本身沒有獨立的建立/改名/刪除端點——建立/更新 GIF 時帶分類名稱即自動建立或沿用既有分類。每個使用者登入時（`lib/discordUserService.js` 的 `upsertDiscordUser`）都會自動 upsert 一筆「未分類」分類，所以即使還沒建立任何 GIF，這裡也會至少回傳這一筆；回傳的每筆分類都帶 `isDefault`，同時間恰好一筆為 `true`。
+- **行為**：列出目前使用者名下所有分類（預設分類 `isDefault: true` 排最前面，其餘依名稱字母排序），供前端下拉/自動完成使用。分類本身沒有獨立的建立/改名/刪除端點——建立/更新 GIF 時帶分類名稱即自動建立或沿用既有分類。每個使用者登入時（`lib/discordUserService.js` 的 `upsertDiscordUser`）都會自動 upsert 一筆「未分類」分類，所以即使還沒建立任何 GIF，這裡也會至少回傳這一筆；回傳的每筆分類都帶 `isDefault`，同時間恰好一筆為 `true`（不一定是「未分類」——使用者可透過 `PATCH /categories/:id/default` 改成任一分類）。
 - **回應格式**：JSON `{ "status": "success", "data": { "categories": [{ "id", "name", "userId", "isDefault", "createdAt" }] } }`。
 - **錯誤情境**：未登入 → `401`。
 
@@ -137,27 +137,30 @@
 - **行為**：直接呼叫 `lib/jwt.js` 的 `signToken()`，對資料庫裡一個真實存在的 `User`（帶 `discordId` 參數則指定使用者，否則取 `prisma.user.findFirst()`）簽發合法 JWT 並印出，貼進 Postman environment 的 `token` 變數即可測試需要登入的端點，不必每次都開瀏覽器走一次 Discord OAuth。
 - **已知限制**：僅供本機開發使用，能對資料庫裡任何一個使用者簽出合法 token（等同取得該使用者完整權限），**絕不可對正式環境（Render）的 `JWT_SECRET` 執行**；需要本機 Postgres 已啟動，且至少有一名使用者透過 `/auth/discord` 登入過。
 
-## f2e：登入頁與後台管理頁畫面骨架 — 部分完成（Discord 登入導向 + 側邊欄使用者資訊已串接）
+## f2e：登入頁與後台管理頁畫面骨架 — 已完成
 
-- **檔案**：`src/router.tsx`（路由，plain object router）、`src/pages/LoginPage.tsx`、`src/layouts/AdminLayout.tsx`、`src/components/app-sidebar.tsx`、`src/pages/admin/GifLibraryPage.tsx`、`src/components/icons/discord-icon.tsx`、`src/lib/discord.ts`
-- **技術選型**：Tailwind CSS v4 + shadcn/ui（preset: `nova`，base color: `neutral`，另新增 `avatar` 元件）+ react-router-dom v7，詳見 [ARCHITECTURE.md](./ARCHITECTURE.md#前端ya-resource-app-f2e)。
+- **檔案**：`src/router.tsx`（路由，plain object router）、`src/pages/LoginPage.tsx`、`src/layouts/AdminLayout.tsx`、`src/components/app-sidebar.tsx`、`src/pages/admin/GifLibraryPage.tsx`、`src/components/gif-library/{category-tag-bar,gif-card,gif-manage-dialog}.tsx`、`src/components/app-toaster.tsx`、`src/components/icons/discord-icon.tsx`、`src/lib/discord.ts`
+- **技術選型**：Tailwind CSS v4 + shadcn/ui（preset: `nova`，base color: `neutral`，另新增 `avatar`、`dialog`、`alert-dialog`、`badge`、`checkbox`、`sonner` 元件）+ react-router-dom v7，詳見 [ARCHITECTURE.md](./ARCHITECTURE.md#前端ya-resource-app-f2e)。`sonner` 元件由 shadcn CLI 產生時預設吃 `next-themes` 的 `useTheme()`（Next.js 慣例），但本專案是 Vite + 自訂 `src/hooks/use-theme.ts`，並沒有掛 `next-themes` 的 Provider；為了不手動改 CLI 產生的 `src/components/ui/sonner.tsx`（見 CLAUDE.md 規則），另包一層 `src/components/app-toaster.tsx`，改讀專案自己的 `useTheme()` 並以 prop 覆蓋掉 `Toaster` 內部的 `next-themes` 讀值。
 - **行為**：
   - `/login`：置中卡片，標題「登入」置中；由上而下依序為靜態帳號密碼表單（`onSubmit` 僅 `preventDefault`，無實際邏輯——後端目前無本機帳密機制）、分隔線「或」、「使用 Discord 登入」按鈕——已串接，`Button asChild` 包一個 `<a href={discordLoginUrl}>`（`src/api/auth.ts`），點擊會整頁導向 `GET /auth/discord`（瀏覽器導向的 OAuth flow，不是 XHR）。
-  - `/admin/gifs`：後台管理頁，左側為可收合展開的側邊欄（shadcn `sidebar`，`collapsible="icon"`，收合狀態以 cookie 記憶）；頂部標題收合時顯示 `LayoutDashboard` icon（展開時顯示「後台管理」文字），導覽項目僅「GIF 收藏庫」一項；側邊欄 Footer 呼叫 `useMe()`（`src/hooks/api/use-auth.ts`）顯示登入者的 Discord 頭像（`getDiscordAvatarUrl`，`src/lib/discord.ts`，組 `https://cdn.discordapp.com/avatars/{discordId}/{avatar}.png`，沒有頭像時 `AvatarFallback` 顯示暱稱首字）與暱稱（`globalName ?? username`），收合時只剩頭像；載入中顯示 `Skeleton` 佔位，`useMe()` 失敗（未登入）時靜默不顯示這一列。「登出」項目改呼叫真正的 `useLogout()`（`GET /auth/logout`），成功後才 `navigate('/login')`，處理中 `disabled` 避免重複點擊；主內容區為空狀態佔位卡片。
+  - `/admin/gifs`：後台管理頁，左側為可收合展開的側邊欄（shadcn `sidebar`，`collapsible="icon"`，收合狀態以 cookie 記憶）；頂部標題收合時顯示 `LayoutDashboard` icon（展開時顯示「後台管理」文字），導覽項目僅「GIF 收藏庫」一項；側邊欄 Footer 呼叫 `useMe()`（`src/hooks/api/use-auth.ts`）顯示登入者的 Discord 頭像（`getDiscordAvatarUrl`，`src/lib/discord.ts`，組 `https://cdn.discordapp.com/avatars/{discordId}/{avatar}.png`，沒有頭像時 `AvatarFallback` 顯示暱稱首字）與暱稱（`globalName ?? username`），收合時只剩頭像；載入中顯示 `Skeleton` 佔位，`useMe()` 失敗（未登入）時靜默不顯示這一列。「登出」項目改呼叫真正的 `useLogout()`（`GET /auth/logout`），成功後才 `navigate('/login')`，處理中 `disabled` 避免重複點擊。主內容區為 GIF 收藏庫：
+    - **分類 Tags 篩選列**（`CategoryTagBar`）：依 `useCategories()` 動態渲染「全部」+ 使用者名下每個分類（依 `GET /categories` 回傳資料渲染，不寫死分類名稱字串；後端已將預設分類排最前面，前端不額外排序）一顆按鈕，點擊切換 `useGifs(category)` 的 `?category=` 篩選；接著一顆「+」按鈕目前僅 `toast.info` 提示「分類建立功能尚未串接後端 API」，不送出任何 request（後端目前沒有 `POST /categories`，見下方「尚未開發」）；尾端一顆齒輪（`SettingsIcon`）按鈕開啟「設定預設分類」`Dialog`（`DefaultCategoryDialog`），列出所有分類，目前預設的一筆標示 `CheckIcon` 且不可點，點擊其他分類呼叫 `useSetDefaultCategory()`（`PATCH /categories/:id/default`），成功後 `invalidateQueries` 讓 Modal 清單、Tags 篩選列（依 isDefault 排序）都即時反映最新的預設分類。按鈕視覺分四個層級（`getTagButtonVariant` helper，皆用 `Button` 既有 variant 表達，不新增 CSS）：已選擇（`default`，實心）> 預設分類且未選擇（`secondary`，實心次要色）> 「全部」且未選擇（`outline`，僅邊框）> 其他未選擇的分類（`ghost`，無邊框/底色）。
+    - **3 欄 GIF 卡片**（`grid-cols-1 sm:grid-cols-2 lg:grid-cols-3`，`GifCard`）：每張卡片顯示縮圖（`<img src={gif.gifUrl}>`）、標題、目前分類 `Badge`、複製連結按鈕（`navigator.clipboard.writeText(gif.gifUrl)` + toast）、管理按鈕（直排三點 `EllipsisVerticalIcon`，開啟 `GifManageDialog`）。
+    - **管理 Modal**（`GifManageDialog`）：可編輯名稱、勾選/新增分類標籤（新分類名稱透過既有 `PATCH /gifs/:id` 對未知分類名稱自動 upsert 建立的行為加入，不需要新 API），按下「儲存」整批送出 `PATCH /gifs/:id`；「刪除收藏」按鈕經 `AlertDialog` 二次確認後呼叫 `DELETE /gifs/:id`。分類勾選清單中「未分類」與其他分類互斥（純前端 UI 邏輯，比對名稱字串 `'未分類'`）：勾選「未分類」會自動清空其他勾選，勾選任一其他分類則自動取消「未分類」，其餘分類彼此仍可自由複選；後端 `categories` 陣列本身沒有此限制，歷史資料若已同時存在也不會被自動修正。
+    - 載入中以 `Skeleton` 佔位卡片顯示；無資料時顯示空狀態文案（依是否有篩選分類顯示不同文案）。
   - `/`、`/admin` 皆為導向用的空路由（分別導向 `/login`、`/admin/gifs`）。
   - 路由保護（`src/components/auth-guard.tsx`）：`/admin`（含所有子路由）包一層 `RequireAuth`，`useMe()` 解析中顯示置中 `Loader2` spinner，失敗（401/未登入）時 `<Navigate to="/login" replace />`；`/login` 包一層 `RequireGuest`，已登入時 `<Navigate to="/admin/gifs" replace />`，避免已登入使用者又看到登入表單。兩者與 `app-sidebar.tsx` 共用同一個 `useMe()` query cache，不會重複發請求。
-- **回應格式**：`GET /auth/me`、`GET /auth/logout` 走既有的 `SuccessResponse`/`FailedResponse` 格式（見上方「f2e：API／Hook 層基礎建設」）。
-- **錯誤情境**：`useMe()` 401（未登入）→ `RequireAuth` 導向 `/login`（訪問 `/admin/gifs` 不再能繞過）。
-- **後續**：`GifLibraryPage` 串接 `/gifs`、`/categories` API（目前仍是空狀態佔位卡片）。
+- **回應格式**：`GET /auth/me`、`GET /auth/logout`、`GET /gifs`、`GET /categories`、`PATCH /gifs/:id`、`DELETE /gifs/:id` 皆走既有的 `SuccessResponse`/`FailedResponse` 格式（見上方「f2e：API／Hook 層基礎建設」）。
+- **錯誤情境**：`useMe()` 401（未登入）→ `RequireAuth` 導向 `/login`（訪問 `/admin/gifs` 不再能繞過）；`GifLibraryPage` 的 `GET /gifs` 失敗時顯示錯誤狀態卡片；`GifManageDialog` 的更新/刪除 mutation 失敗時以 `toast.error` 顯示錯誤訊息，不中斷頁面、Modal 保持開啟讓使用者重試。
+- **不做的事**：沒有「新增 GIF」UI——依 `docs/plans/draft/2026-07-25-bot-gif-ingestion.md` 的方向，未來 GIF 新增會改走 Discord bot，屆時網站 `POST /gifs` 會整支移除，這次維持管理專用。
 
-## f2e：API／Hook 層基礎建設 — 部分完成（`use-auth` 已被 LoginPage/側邊欄使用）
+## f2e：API／Hook 層基礎建設 — 已完成
 
 - **檔案**：`src/lib/api-client.ts`（axios 實例）、`src/lib/query-client.ts`（`QueryClient`）、`src/types/api.ts`（手寫型別）、`src/api/{auth,gifs,categories,query-keys}.ts`（API 呼叫層）、`src/hooks/api/{use-auth,use-gifs,use-categories}.ts`（React Query hooks）、`src/main.tsx`（掛 `QueryClientProvider` + `ReactQueryDevtools`）
 - **技術選型**：`axios`（`withCredentials: true`，對應後端 httpOnly cookie 驗證）+ `@tanstack/react-query` v5 + `@tanstack/react-query-devtools`（僅 `import.meta.env.DEV` 掛載）；型別對照 `ya-resource-app-b2e/openapi.json` 手寫，不使用 codegen 工具。`VITE_API_BASE_URL` 環境變數（新增 `.env.example`）指向後端絕對網址，因前後端是各自獨立的 Render service，無法用 Vite dev proxy 或相對路徑。
 - **行為**：對應 `openapi.json` 全部端點——`getMe`/`logout`（`auth.ts`，`GET /auth/discord` 因是瀏覽器整頁導向的 OAuth flow，只提供 `discordLoginUrl` 常數不走 axios）、`listGifs`/`getGif`/`createGif`/`updateGif`/`deleteGif`（`gifs.ts`）、`listCategories`/`setDefaultCategory`（`categories.ts`）。錯誤處理：`api-client.ts` 的 response interceptor 把 axios 錯誤正規化成 `ApiError`（帶 `status`，訊息取後端 `FailedResponse`/`ErrorResponse` 的 `message`），成功回應不在這層 unwrap，由各 API 函式自行用 `SuccessResponse<T>` 泛型解開 `data.data`。Mutation hooks（`useCreateGif`/`useUpdateGif`/`useDeleteGif`/`useSetDefaultCategory`）成功後會 `invalidateQueries` 對應的 query key。
-- **回應格式**：`use-auth.ts` 的 `useMe`/`useLogout` 已被 `app-sidebar.tsx` 實際呼叫（見「f2e：登入頁與後台管理頁畫面骨架」）；`use-gifs.ts`／`use-categories.ts` 仍未被任何畫面呼叫。
+- **回應格式**：`use-auth.ts` 的 `useMe`/`useLogout` 被 `app-sidebar.tsx` 呼叫；`use-gifs.ts`（`useGifs`/`useUpdateGif`/`useDeleteGif`）與 `use-categories.ts`（`useCategories`/`useSetDefaultCategory`）現被 `GifLibraryPage` 與其底下的 `CategoryTagBar`/`GifCard`/`GifManageDialog`/`DefaultCategoryDialog` 呼叫（見「f2e：登入頁與後台管理頁畫面骨架」）；`useCreateGif` 已實作但尚未有任何畫面呼叫（對應「不做的事」：沒有新增 GIF UI）。
 - **錯誤情境**：`useMe()` 401 時 `retry: false` 不重試，交給呼叫端（側邊欄）決定如何降級顯示。
-- **後續**：`GifLibraryPage` 串上 `useGifs`/`useCategories` 顯示真實資料、CRUD 操作。
 
 ## f2e：暗黑模式切換 — 已完成
 
@@ -169,8 +172,13 @@
 ## 尚未開發
 
 - **Phase 2（GIF 收藏庫）**：公開瀏覽其他使用者已上架（`isPublished: true`）且未被管理者封鎖（`isBlocked: false`）的 GIF；把別人已上架的 GIF 收藏進自己的庫（新增一筆指向同一個 `Gif.id` 的 `GifFavorite`，不複製 Gif 資料）；管理者封鎖 GIF 的 `requireAdmin` 端點（`User.role` 欄位已就緒，尚無中介層/端點）
+- **分類獨立 CRUD**：目前分類只能透過建立/編輯 GIF 時「順便」建立（`upsertCategories`），沒有獨立的建立/改名/刪除端點。`GifLibraryPage` 的 Tags 篩選列已有「+ 新增分類」按鈕 UI，但只顯示提示、不呼叫 API（見「f2e：登入頁與後台管理頁畫面骨架」）。之後若要讓這顆按鈕真正可用，需要新增：
+  - `POST /categories`（建立空分類，body 僅 `name`）
+  - `PATCH /categories/:id`（改名，需處理與既有分類同名的衝突）
+  - `DELETE /categories/:id`（刪除，需設計刪除時底下的 GIF 如何轉移歸屬——例如強制轉移到使用者的預設分類，或禁止刪除非空分類）
+- `GET /gifs` 目前只能單一 `?category=` 篩選、無分頁/排序/搜尋，收藏變多後會需要 `?search=`、`?sort=`、`limit`/`offset` 或 cursor 分頁
+- 批次操作：批次刪除、批次改分類
 - 測試（單元/整合）
 - 錯誤碼規範（目前錯誤處理僅依賴 `http-errors` 產生的通用 status/message，無自訂錯誤碼）
-- `f2e` 的 `LoginPage`（Discord 登入）、路由保護（`RequireAuth`/`RequireGuest`）、側邊欄使用者資訊皆已串接真實 API，但 `GifLibraryPage` 本身仍是空狀態佔位卡片，尚未呼叫 `useGifs`/`useCategories`
 
 待與使用者確認具體開發目標後，此文件會逐步補齊實際功能的行為描述、查詢參數、必填欄位、業務邏輯與錯誤情境。

@@ -6,6 +6,7 @@ import { RouterProvider } from 'react-router-dom'
 import './index.css'
 import { router } from './router.tsx'
 import { ThemeProvider } from './components/theme-provider.tsx'
+import { AppToaster } from './components/app-toaster.tsx'
 import { queryClient } from './lib/query-client.ts'
 
 createRoot(document.getElementById('root')!).render(
@@ -13,6 +14,7 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <RouterProvider router={router} />
+        <AppToaster />
       </ThemeProvider>
       {import.meta.env.DEV && <ReactQueryDevtools initialIsOpen={false} />}
     </QueryClientProvider>

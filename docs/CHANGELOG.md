@@ -4,6 +4,8 @@
 
 ### Changed
 
+- `ya-resource-app-f2e` 的 `GifManageDialog`（`src/components/gif-library/gif-manage-dialog.tsx`）分類勾選清單，讓「未分類」與其他分類互斥：勾選「未分類」自動清空其他勾選，勾選任一其他分類自動取消「未分類」，其餘分類（cats/cute/funny...）彼此仍可複選；`handleAddNewCategory`（輸入新分類名稱）改為共用同一套 `toggleCategory` 互斥邏輯，避免用文字輸入繞過限制。純前端 UI 引導，後端 `PATCH /gifs/:id` 的 `categories` 陣列本身無此限制。計畫文件：`docs/plans/archive/2026-07-30-gif-manage-uncategorized-exclusive.md`。
+- `ya-resource-app-b2e` 的 `GET /categories` 排序調整：預設分類（`isDefault: true`）排最前面，其餘依名稱字母排序（原本單純依名稱排序）。`routes/categories.js` 的 `orderBy` 改為 `[{ isDefault: 'desc' }, { name: 'asc' }]`，`registerPath` 補上 `description` 說明排序規則並重新產生 `openapi.json`。前端 `CategoryTagBar`／`GifManageDialog` 皆直接依 API 回傳順序渲染，不需改動。計畫文件：`docs/plans/archive/2026-07-30-categories-default-first-sort.md`。
 - `ya-resource-app-f2e` 新增路由保護（`RequireAuth`/`RequireGuest`）：
   - 新增 `src/components/auth-guard.tsx`：`RequireAuth` 包 `/admin`（含所有子路由），`useMe()` 解析中顯示置中 `Loader2`（`lucide-react`）spinner，401/未登入時 `<Navigate to="/login" replace />`；`RequireGuest` 包 `/login`，已登入時 `<Navigate to="/admin/gifs" replace />`。兩者共用既有 `useMe()` 的 React Query 快取，`app-sidebar.tsx` 不會因此重複發請求。
   - `src/router.tsx`：`/admin`、`/login` 的 route `element` 分別包上 `RequireAuth`／`RequireGuest`。
@@ -30,6 +32,23 @@
   - `.gitignore` 新增 `ya-resource-app-b2e/postman/`：`postman/collection.json`、`postman/environment.json` 皆為本機產物，決定不進版控（`collection.json` 可隨時重新產生，`environment.json` 雖手刻但不含機密，比照 `docs/notes/`／`docs/plans/` 既有慣例處理）。
   - 手動驗證：`pnpm run postman:export` 產生合法 JSON；`pnpm run mint-token` 產生合法 JWT；用 curl 帶 `Cookie: token=<jwt>` 對 `GET /auth/me`、`GET /gifs`、`GET /categories` 皆回 `200` 且資料正確，不帶 cookie 則回 `401`，確認 collection 依賴的 cookie jar 驗證機制正確無誤。
   - 計畫文件：`docs/plans/draft/2026-07-27-postman-export.md`（完成後移至 `docs/plans/archive/`）。
+- `ya-resource-app-f2e` 的 `CategoryTagBar` 按鈕視覺分出四個層級（原本只有「已選擇／未選擇」兩種）：新增 `getTagButtonVariant(isSelected, tier)` helper，把「已選擇 > 預設分類（未選擇）> 全部（未選擇）> 其他未選擇的分類」對應到 `Button` 既有的 `default`/`secondary`/`outline`/`ghost` 四種 variant，不新增任何 CSS。手動驗證：預設狀態「全部」`default`、「cute」（預設分類）`secondary`、其餘 `ghost`；點選「cats」後「cats」變 `default`、「全部」變 `outline`，其餘不變。計畫文件：`docs/plans/archive/2026-07-30-category-tag-button-tiers.md`。
+- `ya-resource-app-f2e` 的 `CategoryTagBar` 新增「設定預設分類」按鈕：
+  - 新增 `src/components/gif-library/default-category-dialog.tsx`：`Dialog` 列出所有分類，目前預設的一筆標示 `CheckIcon` 並停用，點擊其他分類呼叫既有的 `useSetDefaultCategory()`（`PATCH /categories/:id/default`，此 hook 先前已實作但沒有畫面呼叫），成功後 toast 提示並透過既有的 `invalidateQueries` 讓 Modal 清單與 Tags 篩選列即時反映最新預設分類。
+  - `category-tag-bar.tsx`：在「+」新增分類按鈕後面加上這顆按鈕（`SettingsIcon`，齒輪；與 `GifCard` 的管理按鈕互換圖示後定案——卡片的「管理 GIF」用直排三點 `EllipsisVerticalIcon`〔更符合「這張卡片的更多操作」語意〕，這裡的「設定預設分類」改用齒輪〔更符合「設定」語意〕）。
+  - 不需要後端改動——`PATCH /categories/:id/default` 與對應 hook 都已存在，純粹補上呼叫入口。
+  - 手動驗證：開啟 Modal 確認目前預設分類（cute）正確標示；點「cats」設為預設，toast 成功、Modal 清單與 Tags 篩選列即時重排；再設回「cute」還原。
+  - 計畫文件：`docs/plans/archive/2026-07-30-default-category-dialog.md`。
+- `ya-resource-app-f2e` 的 `GifLibraryPage` 串接 `/gifs`、`/categories` API：分類 Tags 篩選列 + 3 欄 GIF 卡片 + 管理 Modal（改名、調整分類、刪除收藏）：
+  - 新增 `src/components/gif-library/category-tag-bar.tsx`：依 `useCategories()` 動態渲染「全部」+ 使用者名下每個分類的篩選按鈕（切換 `useGifs(category)` 的 `?category=`），尾端「+」按鈕僅 `toast.info` 提示尚未串接（後端目前沒有 `POST /categories`，見 `docs/FEATURES.md`「尚未開發」）。
+  - 新增 `src/components/gif-library/gif-card.tsx`：3 欄卡片（`grid-cols-1 sm:grid-cols-2 lg:grid-cols-3`），縮圖、標題、分類 `Badge`、複製連結按鈕（`navigator.clipboard.writeText`）、管理按鈕。
+  - 新增 `src/components/gif-library/gif-manage-dialog.tsx`：編輯名稱 + 分類多選 `Checkbox`（可直接輸入新分類名稱加入，沿用既有 `PATCH /gifs/:id` 對未知分類名稱自動 upsert 建立的行為）+ 儲存（`useUpdateGif`）；「刪除收藏」按鈕經 `AlertDialog` 二次確認後呼叫 `useDeleteGif`。
+  - 重寫 `src/pages/admin/GifLibraryPage.tsx`：組合上述元件，`useCategories()`/`useGifs(selectedCategory)` 驅動篩選與資料，loading 用 `Skeleton`、error/empty 各自的狀態文案。
+  - 新增 shadcn `dialog`、`alert-dialog`、`badge`、`checkbox`、`sonner` 元件（`pnpm dlx shadcn@latest add dialog alert-dialog badge checkbox sonner`）；新增 `src/components/app-toaster.tsx` 包一層讀專案自己 `useTheme()` 的 `Toaster`（CLI 產生的 `src/components/ui/sonner.tsx` 預設吃 Next.js 的 `next-themes`，本專案沒有掛對應 Provider，改以 prop 覆蓋，不手動修改 CLI 產生的檔案），`src/main.tsx` 掛上 `<AppToaster />`。
+  - `package.json` 新增 `next-themes`、`sonner`（shadcn CLI 安裝 `sonner` 元件時自動帶入的依賴）。
+  - 範圍決策：不加「新增 GIF」UI（依 `docs/plans/draft/2026-07-25-bot-gif-ingestion.md`，未來 GIF 新增會改走 Discord bot，網站以後只做管理）；分類「+」按鈕先做 UI、不串 API（後端刻意沒有分類獨立 CRUD）。
+  - 手動驗證（真實登入的瀏覽器 session + 本機資料）：Tags 列篩選（含空分類的空狀態）、複製連結寫入剪貼簿並跳 toast、管理 Modal 調整分類後 `PATCH /gifs/:id` 成功並即時反映在卡片上（測試後已改回原本的分類）、「+」按鈕僅顯示提示且未送出任何 request（以 Network 分頁確認）；`pnpm run lint`、`pnpm run build` 皆通過。刪除收藏的 `DELETE /gifs/:id` 因會永久刪除使用者現有測試資料，未在瀏覽器中實際觸發，僅走過程式碼審閱與既有 `useDeleteGif` mutation 的既有慣例確認。
+  - 計畫文件：`docs/plans/archive/2026-07-30-f2e-gif-library-page.md`。
 - `ya-resource-app-f2e` 導入 `axios` + `@tanstack/react-query`，拆分出 API 層與 Hook 層（僅基礎建設，`LoginPage`／`GifLibraryPage` 畫面尚未串接）：
   - 新增 `src/lib/api-client.ts`：axios 實例（`withCredentials: true`，對應後端 httpOnly cookie 驗證），response interceptor 把錯誤正規化成 `ApiError`（訊息取後端 `FailedResponse`/`ErrorResponse` 的 `message`）；成功回應不在這層 unwrap，由各 API 函式自行解開。
   - 新增 `src/lib/query-client.ts`：`QueryClient` 實例；`main.tsx` 包上 `<QueryClientProvider>`，並在 `import.meta.env.DEV` 時掛 `<ReactQueryDevtools>`。
