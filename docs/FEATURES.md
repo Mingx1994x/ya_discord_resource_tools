@@ -145,9 +145,10 @@
   - `/login`：置中卡片，標題「登入」置中；由上而下依序為靜態帳號密碼表單（`onSubmit` 僅 `preventDefault`，無實際邏輯——後端目前無本機帳密機制）、分隔線「或」、「使用 Discord 登入」按鈕——已串接，`Button asChild` 包一個 `<a href={discordLoginUrl}>`（`src/api/auth.ts`），點擊會整頁導向 `GET /auth/discord`（瀏覽器導向的 OAuth flow，不是 XHR）。
   - `/admin/gifs`：後台管理頁，左側為可收合展開的側邊欄（shadcn `sidebar`，`collapsible="icon"`，收合狀態以 cookie 記憶）；頂部標題收合時顯示 `LayoutDashboard` icon（展開時顯示「後台管理」文字），導覽項目僅「GIF 收藏庫」一項；側邊欄 Footer 呼叫 `useMe()`（`src/hooks/api/use-auth.ts`）顯示登入者的 Discord 頭像（`getDiscordAvatarUrl`，`src/lib/discord.ts`，組 `https://cdn.discordapp.com/avatars/{discordId}/{avatar}.png`，沒有頭像時 `AvatarFallback` 顯示暱稱首字）與暱稱（`globalName ?? username`），收合時只剩頭像；載入中顯示 `Skeleton` 佔位，`useMe()` 失敗（未登入）時靜默不顯示這一列。「登出」項目改呼叫真正的 `useLogout()`（`GET /auth/logout`），成功後才 `navigate('/login')`，處理中 `disabled` 避免重複點擊；主內容區為空狀態佔位卡片。
   - `/`、`/admin` 皆為導向用的空路由（分別導向 `/login`、`/admin/gifs`）。
+  - 路由保護（`src/components/auth-guard.tsx`）：`/admin`（含所有子路由）包一層 `RequireAuth`，`useMe()` 解析中顯示置中 `Loader2` spinner，失敗（401/未登入）時 `<Navigate to="/login" replace />`；`/login` 包一層 `RequireGuest`，已登入時 `<Navigate to="/admin/gifs" replace />`，避免已登入使用者又看到登入表單。兩者與 `app-sidebar.tsx` 共用同一個 `useMe()` query cache，不會重複發請求。
 - **回應格式**：`GET /auth/me`、`GET /auth/logout` 走既有的 `SuccessResponse`/`FailedResponse` 格式（見上方「f2e：API／Hook 層基礎建設」）。
-- **錯誤情境**：`useMe()` 401（未登入）→ 側邊欄不顯示使用者列，不額外跳錯誤訊息（尚無路由保護，允許未登入直接瀏覽 `/admin/gifs`）。
-- **後續**：`GifLibraryPage` 串接 `/gifs`、`/categories` API（目前仍是空狀態佔位卡片），並加上路由保護（未登入導向 `/login`）。
+- **錯誤情境**：`useMe()` 401（未登入）→ `RequireAuth` 導向 `/login`（訪問 `/admin/gifs` 不再能繞過）。
+- **後續**：`GifLibraryPage` 串接 `/gifs`、`/categories` API（目前仍是空狀態佔位卡片）。
 
 ## f2e：API／Hook 層基礎建設 — 部分完成（`use-auth` 已被 LoginPage/側邊欄使用）
 
@@ -156,7 +157,7 @@
 - **行為**：對應 `openapi.json` 全部端點——`getMe`/`logout`（`auth.ts`，`GET /auth/discord` 因是瀏覽器整頁導向的 OAuth flow，只提供 `discordLoginUrl` 常數不走 axios）、`listGifs`/`getGif`/`createGif`/`updateGif`/`deleteGif`（`gifs.ts`）、`listCategories`/`setDefaultCategory`（`categories.ts`）。錯誤處理：`api-client.ts` 的 response interceptor 把 axios 錯誤正規化成 `ApiError`（帶 `status`，訊息取後端 `FailedResponse`/`ErrorResponse` 的 `message`），成功回應不在這層 unwrap，由各 API 函式自行用 `SuccessResponse<T>` 泛型解開 `data.data`。Mutation hooks（`useCreateGif`/`useUpdateGif`/`useDeleteGif`/`useSetDefaultCategory`）成功後會 `invalidateQueries` 對應的 query key。
 - **回應格式**：`use-auth.ts` 的 `useMe`/`useLogout` 已被 `app-sidebar.tsx` 實際呼叫（見「f2e：登入頁與後台管理頁畫面骨架」）；`use-gifs.ts`／`use-categories.ts` 仍未被任何畫面呼叫。
 - **錯誤情境**：`useMe()` 401 時 `retry: false` 不重試，交給呼叫端（側邊欄）決定如何降級顯示。
-- **後續**：`GifLibraryPage` 串上 `useGifs`/`useCategories` 顯示真實資料、CRUD 操作，並加上路由保護（auth guard）。
+- **後續**：`GifLibraryPage` 串上 `useGifs`/`useCategories` 顯示真實資料、CRUD 操作。
 
 ## f2e：暗黑模式切換 — 已完成
 
@@ -170,6 +171,6 @@
 - **Phase 2（GIF 收藏庫）**：公開瀏覽其他使用者已上架（`isPublished: true`）且未被管理者封鎖（`isBlocked: false`）的 GIF；把別人已上架的 GIF 收藏進自己的庫（新增一筆指向同一個 `Gif.id` 的 `GifFavorite`，不複製 Gif 資料）；管理者封鎖 GIF 的 `requireAdmin` 端點（`User.role` 欄位已就緒，尚無中介層/端點）
 - 測試（單元/整合）
 - 錯誤碼規範（目前錯誤處理僅依賴 `http-errors` 產生的通用 status/message，無自訂錯誤碼）
-- `f2e` 的 `LoginPage`（Discord 登入）與側邊欄使用者資訊已串接真實 API，但 `GifLibraryPage` 本身仍是空狀態佔位卡片，尚未呼叫 `useGifs`/`useCategories`；也還沒有路由保護（auth guard），未登入可直接瀏覽 `/admin/gifs`
+- `f2e` 的 `LoginPage`（Discord 登入）、路由保護（`RequireAuth`/`RequireGuest`）、側邊欄使用者資訊皆已串接真實 API，但 `GifLibraryPage` 本身仍是空狀態佔位卡片，尚未呼叫 `useGifs`/`useCategories`
 
 待與使用者確認具體開發目標後，此文件會逐步補齊實際功能的行為描述、查詢參數、必填欄位、業務邏輯與錯誤情境。

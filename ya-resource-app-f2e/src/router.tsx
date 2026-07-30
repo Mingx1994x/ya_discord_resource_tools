@@ -6,13 +6,25 @@ import {
 import { AdminLayout } from '@/layouts/AdminLayout'
 import { LoginPage } from '@/pages/LoginPage'
 import { GifLibraryPage } from '@/pages/admin/GifLibraryPage'
+import { RequireAuth, RequireGuest } from '@/components/auth-guard'
 
 const routes: RouteObject[] = [
   { path: '/', element: <Navigate to="/login" replace /> },
-  { path: '/login', element: <LoginPage /> },
+  {
+    path: '/login',
+    element: (
+      <RequireGuest>
+        <LoginPage />
+      </RequireGuest>
+    ),
+  },
   {
     path: '/admin',
-    element: <AdminLayout />,
+    element: (
+      <RequireAuth>
+        <AdminLayout />
+      </RequireAuth>
+    ),
     children: [
       { index: true, element: <Navigate to="/admin/gifs" replace /> },
       { path: 'gifs', element: <GifLibraryPage /> },

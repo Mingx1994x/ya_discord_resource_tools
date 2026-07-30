@@ -4,6 +4,11 @@
 
 ### Changed
 
+- `ya-resource-app-f2e` 新增路由保護（`RequireAuth`/`RequireGuest`）：
+  - 新增 `src/components/auth-guard.tsx`：`RequireAuth` 包 `/admin`（含所有子路由），`useMe()` 解析中顯示置中 `Loader2`（`lucide-react`）spinner，401/未登入時 `<Navigate to="/login" replace />`；`RequireGuest` 包 `/login`，已登入時 `<Navigate to="/admin/gifs" replace />`。兩者共用既有 `useMe()` 的 React Query 快取，`app-sidebar.tsx` 不會因此重複發請求。
+  - `src/router.tsx`：`/admin`、`/login` 的 route `element` 分別包上 `RequireAuth`／`RequireGuest`。
+  - 手動驗證（真實 Discord 帳號 + 本機 Docker Postgres 已啟動，完整端到端跑過一次，補齊上一輪因 Postgres 未啟動而未測到的部分）：未登入訪問 `/admin/gifs` 導向 `/login`；未登入訪問 `/login` 正常顯示表單；走完 Discord OAuth 後訪問 `/login` 自動導向 `/admin/gifs`、側邊欄正確顯示真實頭像與暱稱；`/` 的導向鏈與登出流程皆正常，無 console 錯誤。
+  - 計畫文件：`docs/plans/archive/2026-07-30-f2e-route-guard.md`。
 - `ya-resource-app-f2e` 串接第一段真實登入流程（Discord 登入導向、側邊欄使用者資訊、真正登出）：
   - `src/pages/LoginPage.tsx`：「使用 Discord 登入」按鈕改成 `Button asChild` 包 `<a href={discordLoginUrl}>`（`src/api/auth.ts`），點擊會整頁導向 `GET /auth/discord`。
   - `src/components/app-sidebar.tsx`：`SidebarFooter` 呼叫 `useMe()` 顯示登入者的 Discord 頭像／暱稱（`globalName ?? username`），loading 顯示 `Skeleton` 佔位，401（未登入）時靜默不顯示這一列；既有的登出按鈕改呼叫真正的 `useLogout()`（`GET /auth/logout`），成功後才 `navigate('/login')`，處理中 `disabled`。
