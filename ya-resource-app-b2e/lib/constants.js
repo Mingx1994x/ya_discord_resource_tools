@@ -1,0 +1,3 @@
+const DEFAULT_CATEGORY_NAME = '未分類';
+
+export { DEFAULT_CATEGORY_NAME };

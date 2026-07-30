@@ -13,16 +13,30 @@ ya-resource-app-b2e/
 │   ├── prisma.js                       # PrismaClient 單例
 │   ├── jwt.js                          # JWT sign/verify + cookie 名稱/選項
 │   ├── discordOAuthStateStore.js       # OAuth2 CSRF state 的短效 cookie store（store/verify）
-│   └── discordUserService.js           # upsertDiscordUser(profile)：依 discordId 為鍵 upsert User
+│   ├── discordUserService.js           # upsertDiscordUser(profile)：依 discordId 為鍵 upsert User
+│   ├── constants.js                    # DEFAULT_CATEGORY_NAME 等跨路由共用常數
+│   ├── response.js                     # sendSuccess(res, data, statusCode)：統一成功回應 envelope
+│   └── schemas.js                      # 共用請求驗證 schema（idParamsSchema/createGifBodySchema/updateGifBodySchema），routes/gifs.js、routes/categories.js 共用
 ├── middlewares/
-│   └── requireAuth.js            # 驗證 JWT cookie，設定 req.user，失敗則 next(createError(401))
+│   ├── requireAuth.js            # 驗證 JWT cookie，設定 req.user，失敗則 next(createError(401))
+│   └── zodValidate.js            # validateBody/validateParams：Zod schema 驗證失敗則 next(createError(400))
+├── openapi/
+│   ├── registry.js               # extendZodWithOpenApi(z) bootstrap + OpenAPIRegistry 單例 + cookieAuth security scheme
+│   ├── schemas.js                # 回應用 Zod schema（User/Gif/Category/GifFavorite + 成功/失敗/錯誤 envelope），皆用 registry.register 註冊
+│   └── document.js               # 匯入三個路由檔（觸發 registerPath 副作用），以 OpenApiGeneratorV3 產生 OpenAPI 3.0.0 文件
 ├── prisma/
-│   ├── schema.prisma              # User model 定義
+│   ├── schema.prisma              # User / Gif / Category / GifFavorite model 定義
 │   └── migrations/                # `prisma migrate dev` 產生，進版控
 ├── routes/
 │   ├── index.js                 # 掛載於 "/"，回傳 Jade 渲染的首頁
 │   ├── test.js                  # 掛載於 "/test"，回傳純文字（express-generator 預設 users route 改名而來）
-│   └── auth.js                  # 掛載於 "/auth"，Discord OAuth 登入/登出/使用者資訊
+│   ├── auth.js                  # 掛載於 "/auth"，Discord OAuth 登入/登出/使用者資訊
+│   ├── gifs.js                  # 掛載於 "/gifs"，個人 GIF 收藏庫 CRUD（Phase 1）
+│   └── categories.js            # 掛載於 "/categories"，列出目前使用者的分類
+├── scripts/
+│   ├── validate-openapi.js      # pnpm run openapi:validate：用 swagger-parser 驗證 openapi/document.js 產生的文件
+│   └── generate-openapi.js      # pnpm run openapi:generate：把 openapi/document.js 產生的文件寫成靜態 openapi.json
+├── openapi.json                  # 由 generate-openapi.js 產生的靜態文件快照（暫定位置，未加入 .gitignore）
 ├── views/
 │   ├── layout.jade               # 共用 HTML layout，定義 <head> 與 block content
 │   ├── index.jade                # 首頁內容，extends layout
@@ -38,7 +52,7 @@ ya-resource-app-b2e/
 └── node_modules/                  # 已 gitignore
 ```
 
-這是 `express-generator --view=jade` 產生的骨架，加上 `routes/test.js`（内容與 generator 預設的 `users.js` 相同，只是路由前綴改為 `/test`），並在實作 Discord OAuth 登入時新增了 `config/`、`lib/`、`middlewares/`、`prisma/` 分層目錄。目前不使用 `models/`／`services/`／`controllers/`：Prisma schema 取代手寫 `models/`，路由數量還不到需要拆 service 層的程度。日後若邏輯持續增加，應在 `docs/plans/draft/` 先寫計畫再動工（見 [DEVELOPMENT.md](./DEVELOPMENT.md)）。
+這是 `express-generator --view=jade` 產生的骨架，加上 `routes/test.js`（内容與 generator 預設的 `users.js` 相同，只是路由前綴改為 `/test`），並在實作 Discord OAuth 登入時新增了 `config/`、`lib/`、`middlewares/`、`prisma/` 分層目錄，之後加入 OpenAPI 文件時再新增 `openapi/`、`scripts/`。目前不使用 `models/`／`services/`／`controllers/`：Prisma schema 取代手寫 `models/`，路由數量還不到需要拆 service 層的程度。日後若邏輯持續增加，應在 `docs/plans/draft/` 先寫計畫再動工（見 [DEVELOPMENT.md](./DEVELOPMENT.md)）。
 
 ## 啟動流程
 
@@ -60,8 +74,12 @@ ya-resource-app-b2e/
 8. `indexRouter`（掛載於 `/`）
 9. `testRouter`（掛載於 `/test`）
 10. `authRouter`（掛載於 `/auth`）
-11. 404 handler — 任何未被上述路由攔截的請求，透過 `http-errors` 產生帶有訊息的 404（`createError(404, 'Route not found')`）並丟給錯誤處理 middleware
-12. 錯誤處理 middleware — 唯一一個，全域適用（`/`、`/test`、`/auth/*` 皆共用）；依 `err.status`（或 `err.statusCode`，兩者由 `createError` 一律設成同值，缺省時預設 `500`）判斷是 4xx 還是 5xx，一律回傳 JSON `{ status: "failed" | "error", message }`（見下方「API 路由總覽」的統一回應格式說明），不再渲染 `views/error.jade`；5xx 會先 `console.error(err)` 記錄完整錯誤，且開發模式（`app.get('env') === 'development'`）才會把 `err.message` 原文放進回應，否則回傳固定文字 `"Internal Server Error"`
+11. `gifsRouter`（掛載於 `/gifs`）
+12. `categoriesRouter`（掛載於 `/categories`）
+13. `GET /openapi.json` — 回傳 `openapi/document.js` 產生的 OpenAPI 3.0.0 文件 JSON（公開，不限制存取）
+14. `/api-docs` — `swagger-ui-express` 渲染的互動式文件頁面（公開，不限制存取）
+15. 404 handler — 任何未被上述路由攔截的請求，透過 `http-errors` 產生帶有訊息的 404（`createError(404, 'Route not found')`）並丟給錯誤處理 middleware
+16. 錯誤處理 middleware — 唯一一個，全域適用（`/`、`/test`、`/auth/*`、`/gifs`、`/categories` 皆共用）；依 `err.status`（或 `err.statusCode`，兩者由 `createError` 一律設成同值，缺省時預設 `500`）判斷是 4xx 還是 5xx，一律回傳 JSON `{ status: "failed" | "error", message }`（見下方「API 路由總覽」的統一回應格式說明），不再渲染 `views/error.jade`；5xx 會先 `console.error(err)` 記錄完整錯誤，且開發模式（`app.get('env') === 'development'`）才會把 `err.message` 原文放進回應，否則回傳固定文字 `"Internal Server Error"`
 
 ## API 路由總覽
 
@@ -73,8 +91,41 @@ ya-resource-app-b2e/
 | `/auth/discord/callback` | `routes/auth.js` | GET | 無 | Discord 導回；驗證 `state`、換 access token、upsert `User`、簽發 JWT 寫入 `token` cookie，最後導向 `REDIRECT_URL`（前端頁面） |
 | `/auth/logout` | `routes/auth.js` | GET | 無 | 清除 `token` cookie，回傳 `{ status: "success" }` |
 | `/auth/me` | `routes/auth.js` | GET | 需要有效 `token` cookie | 依 JWT payload 的 `sub`（User.id）重查 Postgres，回傳 `{ status: "success", data: { user: {...} } }`；未登入回傳 401 JSON `{ status: "failed", message: "Not authenticated" }` |
+| `/gifs` | `routes/gifs.js` | POST | 需要 | body 經 Zod 驗證（`name`/`gifUrl` 必填非空字串，`categories` 若帶則陣列每個元素都必須是非空字串，否則整個請求 `400`）。建立一支 Gif，同一 transaction 內自動生成建立者的 `GifFavorite`（含初始 `categories`，依名稱 upsert），成功回傳 `201`，`{ status: "success", data: { favorite: {...} } }` |
+| `/gifs` | `routes/gifs.js` | GET | 需要 | 列出目前使用者的收藏庫（`GifFavorite` join `Gif` + `Category`），支援 `?category=<name>` 篩選（不驗證格式），依 `addedAt` 新到舊排序，回傳 `{ status: "success", data: { favorites: [...] } }` |
+| `/gifs/:id` | `routes/gifs.js` | GET | 需要 | `:id` 經 Zod 驗證須為合法 UUID，否則 `400`。取得單一 Gif，須為目前使用者收藏庫內的項目，否則 `404`；成功回傳 `{ status: "success", data: { favorite: {...} } }` |
+| `/gifs/:id` | `routes/gifs.js` | PATCH | 需要 | `:id` 須為合法 UUID，否則 `400`；body 經 Zod 驗證（`name`/`gifUrl`/`isPublished`/`categories` 皆選填，帶了就要符合對應型別，`categories` 同 `POST` 的嚴格規則），空物件 `{}` 仍是合法的 no-op。只更新有帶的欄位；若帶 `categories` 則整批取代（非增量）；僅建立者可操作，否則 `403`；`isBlocked` 不可透過此端點修改；成功回傳 `{ status: "success", data: { favorite: {...} } }` |
+| `/gifs/:id` | `routes/gifs.js` | DELETE | 需要 | `:id` 須為合法 UUID，否則 `400`。刪除 Gif，僅建立者可操作（否則 `403`），cascade 刪除對應 `GifFavorite` 與分類關聯，`Category` 本身保留；成功回傳 `{ status: "success" }`（無 `data`） |
+| `/categories` | `routes/categories.js` | GET | 需要 | 列出目前使用者名下所有分類，回傳 `{ status: "success", data: { categories: [...] } }` |
+| `/categories/:id/default` | `routes/categories.js` | PATCH | 需要 | `:id` 經 Zod 驗證須為合法 UUID，否則 `400`。把指定分類設為目前使用者的預設分類（自動取消原本的預設），僅該分類擁有者可操作，否則 `403`；不存在則 `404`；成功回傳 `{ status: "success", data: { category: {...} } }` |
+| `/openapi.json` | `app.js` | GET | 無 | 回傳 `openapi/document.js` 產生的 OpenAPI 3.0.0 文件（JSON） |
+| `/api-docs` | `app.js` | GET | 無 | 由 `swagger-ui-express` 提供，渲染互動式 API 文件頁面（含多個靜態資源子路徑） |
 
-**統一回應格式**：所有 JSON API（目前僅 `/auth/*`）共用同一個 envelope。成功：`{ status: "success" }`，若有資料則加上 `data` 欄位（例如 `/auth/me` 的 `data: { user }`）。錯誤：`res.status(statusCode).json({ status, message })`，4xx（用戶端錯誤）`status` 為 `"failed"`，5xx（伺服端錯誤）`status` 為 `"error"`，由 `app.js` 底部唯一的錯誤處理 middleware 統一產生（見上方「啟動流程」第 12 點）；`/`、`/test` 的成功回應仍為 HTML／純文字（範圍外，兩者目前都沒有實際會出錯的分支），但錯誤路徑（含頂層 404 catch-all）也一併改為同一個 JSON handler，不再有兩套錯誤格式並存。`views/error.jade` 因此不再被任何地方引用，是未清理的死碼。目前仍**沒有**自訂機器可讀的錯誤碼（例如 `AUTH_001`），`message` 是唯一可用的錯誤描述欄位。
+**統一回應格式**：`/auth/*`、`/gifs`、`/categories` 皆已套用統一 envelope。成功：`{ status: "success" }`，若有資料則加上 `data` 欄位（例如 `/auth/me` 的 `data: { user }`、`/gifs` 的 `data: { favorite }`），實際實作為 `lib/response.js` 的 `sendSuccess(res, data, statusCode)`。錯誤：`res.status(statusCode).json({ status, message })`，4xx（用戶端錯誤，含 Zod 驗證失敗）`status` 為 `"failed"`，5xx（伺服端錯誤）`status` 為 `"error"`，由 `app.js` 底部唯一的錯誤處理 middleware 統一產生（見上方「啟動流程」第 14 點）；`/`、`/test` 的成功回應仍為 HTML／純文字（範圍外，兩者目前都沒有實際會出錯的分支），但錯誤路徑（含頂層 404 catch-all）也一併改為同一個 JSON handler，不再有兩套錯誤格式並存。`views/error.jade` 因此不再被任何地方引用，是未清理的死碼。目前仍**沒有**自訂機器可讀的錯誤碼（例如 `AUTH_001`），`message` 是唯一可用的錯誤描述欄位。
+
+### 請求驗證（Zod）
+
+用 `zod`（`^4.4.3`）驗證 request body／路由參數，透過 `middlewares/zodValidate.js` 的 `validateBody(schema)`／`validateParams(schema)` 套用：驗證失敗會把 `ZodError` 的 `issues` 陣列組成單一字串，經 `next(createError(400, message))` 丟給既有的全域錯誤處理 middleware，跟其他手動 `next(createError(400, ...))` 走同一種錯誤形狀，不需要額外的錯誤格式邏輯。
+
+- Schema 統一定義在 `lib/schemas.js`（`idParamsSchema`／`createGifBodySchema`／`updateGifBodySchema`），由 `routes/gifs.js`、`routes/categories.js` 共用匯入。原本兩個檔案各自重複定義 `idParamsSchema` 一份，加入 OpenAPI 文件時因為 `registry.registerPath()` 需要引用同一個 schema 實例（避免 OpenAPI component 命名衝突），才把它們抽到共用模組——詳見下方「OpenAPI 文件」小節。
+- **`:id` 路由參數規則**：任何對應 Prisma `@db.Uuid` 欄位的路由參數（`Gif.id`、`Category.id`），一律要用 `z.object({ id: z.uuid() })` + `validateParams` 驗證。這是為了修掉一個實測發現的問題：非合法 UUID 的 `:id`（例如 `GET /gifs/not-a-uuid`）會讓 Prisma 丟出沒有 `.status` 的 `PrismaClientKnownRequestError`（code `P2023`），未驗證時會落到全域錯誤處理的 500 分支，把 DB 內部錯誤訊息洩漏給呼叫端；驗證後改回乾淨的 `400`。
+- Middleware 順序統一為 `requireAuth` → `validateParams` → `validateBody` → handler。
+- `categories` 陣列（`POST /gifs`、`PATCH /gifs/:id`）採**嚴格驗證**：只要有任一元素不是 trim 後非空的字串，整個請求 `400`；陣列內合法字串之間的去重仍由 `routes/gifs.js` 的 `normalizeCategoryNames` 處理（去重不是 shape 驗證的責任）。
+- 本專案用 zod **v4**：`z.uuid()` 是目前正確的頂層寫法，`z.string().uuid()` 是舊版（v3）寫法，雖然 4.4.3 仍相容但不建議使用。
+
+### OpenAPI 文件
+
+用 `@asteasolutions/zod-to-openapi`（`^9.1.0`，peer dep `zod: ^4.0.0`，與本專案安裝的 zod v4 相容）直接從既有的 Zod schema 產生 OpenAPI 3.0.0 文件，`swagger-ui-express`（`^5.0.1`）掛載互動頁面，`swagger-parser`（`^10.0.3`，devDependency）本機驗證產生的文件是否符合 OpenAPI 3.0 schema。
+
+- **`openapi/registry.js`**：呼叫一次 `extendZodWithOpenApi(z)`（幫 `zod.ZodType.prototype` 加上 `.openapi()` 方法，回傳新實例、不影響原本的 `.safeParse()` 行為），並建立整個專案共用的 `OpenAPIRegistry` 單例，同時註冊 `cookieAuth` security scheme（對應 `requireAuth` 讀取的 `token` httpOnly cookie）。
+- **`lib/schemas.js`**：請求驗證 schema（`idParamsSchema`／`createGifBodySchema`／`updateGifBodySchema`）加上 `.openapi()` 標註，同一個 schema 實例同時供 `validateBody`/`validateParams` 驗證與 OpenAPI 文件使用，兩者不會不同步。
+- **`openapi/schemas.js`**：回應用 schema（`User`/`Gif`/`Category`/`GifFavorite` 及成功/失敗/錯誤 envelope），皆透過 `registry.register(name, schema)` 註冊進 `components.schemas`。欄位型別對齊 `prisma/schema.prisma`：UUID 欄位用 `z.uuid()`，時間戳用 `z.iso.datetime()`，可為 `null` 的欄位用 `.nullable()`（Prisma 回傳 JSON `null`，不是省略欄位）。
+- **路徑註冊方式**：`registry.registerPath({...})` 就地寫在各路由檔對應的 `router.METHOD(...)` 呼叫正上方（不集中管理），與專案「路由數量還不到需要拆 service 層」的既有慣例一致；注意 OpenAPI 路徑語法用 `{id}`，Express 路由用 `:id`，兩者需手動保持一致。
+- **`openapi/document.js`**：匯入 `routes/auth.js`／`routes/gifs.js`／`routes/categories.js`（觸發其模組頂層的 `registerPath` 副作用）後，用 `OpenApiGeneratorV3` 產生文件；文件在模組頂層即建立完成，若 schema/registerPath 定義有誤，伺服器會在啟動時（`app.js` import 階段）就丟出例外而無法啟動（刻意 fail-fast）。新增路由檔時需記得把它加進這裡的 import 清單，否則其端點不會出現在文件裡。
+- **收錄範圍**：`/`、`/test`（非 JSON scaffold）不收錄；`GET /auth/discord`、`GET /auth/discord/callback`（瀏覽器導向的 OAuth 流程）收錄但只寫 summary/description + `302` 回應，並註明 Swagger UI 的 Try it out 無法完成真實登入。
+- **`scripts/validate-openapi.js`**：用 `swagger-parser` 的 `SwaggerParser.validate()` 驗證 `openapi/document.js` 產生的文件，透過 `pnpm run openapi:validate` 手動執行。刻意不做成啟動時的強制檢查——專案目前沒有 CI，文件品質檢查不該變成 production 啟動的硬性關卡。
+- **`scripts/generate-openapi.js`**：把 `buildOpenApiDocument()` 的結果以 2 空格縮排寫成靜態檔案 `ya-resource-app-b2e/openapi.json`，透過 `pnpm run openapi:generate` 手動執行；用途是不啟動伺服器也能取得目前文件內容（例如餵給其他工具）。輸出位置暫定在 `ya-resource-app-b2e/` 根目錄，尚未決定是否加入 `.gitignore`——它是可隨時從程式碼重新產生的建置產物，若不重新產生會與最新的 schema/registerPath 定義不同步。
+- **存取權限**：`/openapi.json`、`/api-docs` 皆公開、不限制存取（不加 `requireAuth`）；文件本身不含機密資訊，實際資料仍受各端點既有的 `requireAuth` 保護。
 
 ## 認證與授權機制
 
@@ -111,8 +162,57 @@ ya-resource-app-b2e/
 | `globalName` | `String?` | nullable | 對應 Discord `global_name`（新顯示名稱欄位） |
 | `avatar` | `String?` | nullable | 頭像 hash，預設頭像時為 `null` |
 | `email` | `String?` | nullable | 需要 `email` scope 才有值 |
+| `role` | `String` | `@default("user")` | 管理者身分判斷欄位，值為 `"user"`／`"admin"`；目前沒有晉升 UI，需要時透過 `pnpm exec prisma studio` 手動修改。Phase 1 沒有任何端點讀取此欄位，是為 Phase 2「管理者封鎖 GIF」預留的 schema |
 | `createdAt` | `DateTime` | `@default(now())` | 建立時間 |
 | `updatedAt` | `DateTime` | `@updatedAt` | 最後更新時間，每次 `upsert` 的 `update` 都會刷新 |
+
+### `Gif` model
+
+GIF 資源本體，代表一支可被收藏的 GIF。
+
+| 欄位 | 型別 | 約束 | 說明 |
+| --- | --- | --- | --- |
+| `id` | `String` | `@id @default(uuid()) @db.Uuid` | 主鍵，UUID v4 |
+| `name` | `String` | - | 名稱 |
+| `gifUrl` | `String` | - | GIF 連結，不驗證格式（個人小工具，貼錯網址最壞情況只是圖片顯示不出來） |
+| `isPublished` | `Boolean` | `@default(false)` | 擁有者自己的上架意願；Phase 1 只是可切換欄位，不影響任何查詢邏輯，Phase 2 公開瀏覽功能才會依此篩選 |
+| `isBlocked` | `Boolean` | `@default(false)` | 管理者專用封鎖欄位，與 `isPublished` 分開（`isPublished` 是擁有者的意願，`isBlocked` 是管理者的否決權）；Phase 1 沒有任何端點可以讀寫它，Phase 2 做公開搜尋時才會有 `requireAdmin` 端點可以切換、也才會有查詢真的檢查它 |
+| `creatorId` | `String` | FK → `User.id` | 建立者，也是唯一能編輯/刪除這支 Gif 的人（`ON DELETE RESTRICT`，目前沒有刪除使用者的功能） |
+| `createdAt` / `updatedAt` | `DateTime` | | 建立/更新時間 |
+
+### `Category` model
+
+每個使用者各自獨立管理的分類清單，同一支 GIF 在收藏庫裡可以同時掛多個分類。
+
+| 欄位 | 型別 | 約束 | 說明 |
+| --- | --- | --- | --- |
+| `id` | `String` | `@id @default(uuid()) @db.Uuid` | 主鍵 |
+| `name` | `String` | - | 分類名稱 |
+| `userId` | `String` | FK → `User.id`，`@@unique([userId, name])` | 分類擁有者；不同使用者可各自擁有同名分類，同一人不能重複建立同名分類 |
+| `isDefault` | `Boolean` | `@default(false)` | 是否為該使用者目前的「預設分類」；新增/編輯 GIF 沒帶分類時的 fallback 對象。同一使用者同時間只會有一筆是 `true`，此唯一性只在應用層維護（`routes/categories.js`／`lib/discordUserService.js` 內以 transaction／`updateMany` 保證），schema 沒有額外的 DB 層限制 |
+| `createdAt` | `DateTime` | `@default(now())` | 建立時間 |
+
+分類採「依 `(userId, name)` upsert」建立，沒有獨立的建立/改名/刪除端點——新增/編輯 Gif 時帶分類名稱即自動建立或沿用既有分類。
+
+**預設分類「未分類」與可自訂的 `isDefault`**：`lib/discordUserService.js` 的 `upsertDiscordUser` 在 upsert `User` 之後，會順便以相同的 `(userId, name)` upsert 幫該使用者建立一筆 `name: '未分類'`（`lib/constants.js` 的 `DEFAULT_CATEGORY_NAME`）的 `Category`；接著檢查該使用者目前是否已有任一分類 `isDefault: true`——若沒有（第一次登入、或 `isDefault` 欄位剛新增時的既有使用者），就把「未分類」設為預設。這個「自我修復」邏輯每次登入都會跑，確保每個使用者永遠恰好有一筆預設分類，不需要額外的一次性資料遷移腳本。
+
+使用者可透過 `PATCH /categories/:id/default` 把自己名下任一分類改設為預設（`routes/categories.js`，見下方 API 路由總覽），該端點會在同一個 transaction 內先把該使用者原本的預設分類取消，再把指定分類設為預設，維持「同時間只有一筆預設」的不變量。
+
+`routes/gifs.js` 建立/更新 GIF 時，若沒有帶分類或分類清單清理後為空，會查詢目前使用者的預設分類（`isDefault: true`）並自動掛上，讓新增 GIF 可以完全不填分類就送出，且保證每支 GIF 至少有一個分類；若查無預設分類（理論上不會發生，防禦性 fallback），退回硬編碼的「未分類」這個名稱。
+
+### `GifFavorite` model
+
+Join model，代表「這支 GIF 在這個使用者的收藏庫裡」，是 `Gif` 與使用者個人收藏庫之間的關聯，也是 `Category` 的多對多掛載點。
+
+| 欄位 | 型別 | 約束 | 說明 |
+| --- | --- | --- | --- |
+| `id` | `String` | `@id @default(uuid()) @db.Uuid` | 主鍵 |
+| `userId` | `String` | FK → `User.id` | 收藏者 |
+| `gifId` | `String` | FK → `Gif.id`，`onDelete: Cascade` | 被收藏的 Gif；Gif 被刪除時這筆連帶刪除 |
+| `categories` | `Category[]` | 多對多（implicit m:n，隱藏 join table `_CategoryToGifFavorite`） | 這筆收藏掛的分類，可同時掛多個；刪除 `GifFavorite` 時隱藏 join table 裡的關聯列一併清掉，但 `Category` 本身不受影響 |
+| `addedAt` | `DateTime` | `@default(now())` | 收藏時間 |
+
+`@@unique([userId, gifId])` 確保同一使用者不會重複收藏同一支 Gif。Phase 1 每支 `Gif` 建立時，會在同一個 transaction 內自動生成建立者自己的一筆 `GifFavorite`；Phase 2 才會有「收藏別人已上架的 Gif」這個跨使用者情境。
 
 ### Migration 指令
 

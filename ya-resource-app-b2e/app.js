@@ -7,11 +7,15 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import logger from 'morgan';
+import swaggerUi from 'swagger-ui-express';
 import passport from './config/passport.js';
 
 import indexRouter from './routes/index.js';
 import testRouter from './routes/test.js';
 import authRouter from './routes/auth.js';
+import gifsRouter from './routes/gifs.js';
+import categoriesRouter from './routes/categories.js';
+import { openApiDocument } from './openapi/document.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -35,6 +39,13 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use('/', indexRouter);
 app.use('/test', testRouter);
 app.use('/auth', authRouter);
+app.use('/gifs', gifsRouter);
+app.use('/categories', categoriesRouter);
+
+app.get('/openapi.json', function (req, res) {
+  res.json(openApiDocument);
+});
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
 
 // catch 404 and forward to error handler
 app.use(function (req, res, next) {
