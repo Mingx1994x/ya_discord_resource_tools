@@ -31,7 +31,7 @@
 
 ### `GET /auth/discord/callback`
 
-- **行為**：無查詢參數（由 Discord 帶 `code`／`state`）。`passport.authenticate('discord', { session: false, failureRedirect: '/' })` 驗證 `state`（比對 `discord_oauth_state` cookie）、用 `code` 換 access token、取得 Discord profile，接著在 verify callback 內以 `discordId` 為鍵 `upsert` `User` 資料表。成功後簽發 JWT（payload：`{ sub, discordId, username }`）寫入 `token` cookie，導向 `REDIRECT_URL`（前端頁面，例如 `/gifs`）。
+- **行為**：無查詢參數（由 Discord 帶 `code`／`state`）。`passport.authenticate('discord', { session: false, failureRedirect: '/' })` 驗證 `state`（比對 `discord_oauth_state` cookie）、用 `code` 換 access token、取得 Discord profile，接著在 verify callback 內以 `discordId` 為鍵 `upsert` `User` 資料表。成功後簽發 JWT（payload：`{ sub, discordId, username }`）寫入 `token` cookie，導向 `REDIRECT_URL`（前端頁面，例如 `/admin/gifs`）。
 - **回應格式**：`302` 重新導向。
 - **錯誤情境**：`state` 不符或 cookie 遺失 → passport 驗證失敗 → `failureRedirect: '/'`（導回首頁，不會有明確錯誤訊息，屬已知限制）；Discord 回傳的 code 交換失敗、或 Prisma upsert 失敗 → `next(err)` 交由共用錯誤 middleware 處理。
 
