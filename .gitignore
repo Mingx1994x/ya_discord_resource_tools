@@ -39,3 +39,6 @@ docs/notes/
 
 # Local-only PR/git drafts (not version controlled)
 docs/git/drafts/
+
+# Local-only Postman collection/environment (regenerate via `pnpm run postman:export`; not version controlled)
+ya-resource-app-b2e/postman/

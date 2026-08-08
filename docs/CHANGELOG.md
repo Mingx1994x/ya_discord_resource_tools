@@ -4,6 +4,15 @@
 
 ### Added
 
+- 新增 Postman collection/environment 匯出（`ya-resource-app-b2e`）：把 `openapi/document.js` 產生的文件轉成可直接匯入 Postman 的 collection，取代原本只能在 Postman App 手動 Import 一次、無法版控分享的做法。
+  - 新增 `scripts/export-postman.js`（`pnpm run postman:export`）：呼叫 `buildOpenApiDocument()`，覆寫文件副本的 `servers` 為 `{{baseUrl}}`，用 `openapi-to-postmanv2`（`^6.3.2`，新增 devDependency）轉成 Postman Collection v2.1，寫入 `postman/collection.json`。
+  - **修正一個實測發現的轉換問題**：`openapi-to-postmanv2` 把 `openapi/registry.js` 的 `cookieAuth`（`in: cookie` 的 apiKey scheme）轉成 Postman 的 `apikey` auth 且固定 `in: header`（Postman 內建的 API Key 驗證類型不支援 `cookie` 放置位置），照原樣使用會送出一個叫 `token` 的 header 而非 `Cookie` header，跟 `requireAuth` 讀的 `req.cookies.token` 對不上，全部端點會回 `401`。已在 script 內後處理修正：拔掉每個 request 錯誤的 `request.auth`，改在 collection 層級加 `prerequest` script，透過 `pm.cookies.jar().set(baseUrl, 'token', token, cb)` 把 `token` 環境變數設成 `baseUrl` 網域下的 cookie。
+  - 新增 `postman/environment.json`（手刻，非轉換產生）：只涵蓋本機開發，含 `baseUrl`（`http://localhost:3000`）與 `token`（預設空字串）兩個變數。
+  - 新增 `scripts/mint-test-token.js`（`pnpm run mint-token [discordId]`）：直接呼叫 `lib/jwt.js` 的 `signToken()`，對資料庫裡一個真實存在的 `User` 簽發合法 JWT 印出，取代「開瀏覽器走 OAuth → DevTools 複製 cookie」的手動流程，貼進 Postman environment 的 `token` 變數即可測試需要登入的端點；僅供本機開發使用，絕不可對正式環境（Render）的 `JWT_SECRET` 執行。
+  - `package.json` 新增 devDependency `openapi-to-postmanv2`（`^6.3.2`）、新增 script `postman:export`／`mint-token`。
+  - `.gitignore` 新增 `ya-resource-app-b2e/postman/`：`postman/collection.json`、`postman/environment.json` 皆為本機產物，決定不進版控（`collection.json` 可隨時重新產生，`environment.json` 雖手刻但不含機密，比照 `docs/notes/`／`docs/plans/` 既有慣例處理）。
+  - 手動驗證：`pnpm run postman:export` 產生合法 JSON；`pnpm run mint-token` 產生合法 JWT；用 curl 帶 `Cookie: token=<jwt>` 對 `GET /auth/me`、`GET /gifs`、`GET /categories` 皆回 `200` 且資料正確，不帶 cookie 則回 `401`，確認 collection 依賴的 cookie jar 驗證機制正確無誤。
+  - 計畫文件：`docs/plans/draft/2026-07-27-postman-export.md`（完成後移至 `docs/plans/archive/`）。
 - 新增 `scripts/generate-openapi.js`（`ya-resource-app-b2e`）：把 `openapi/document.js` 產生的文件寫成靜態檔案 `ya-resource-app-b2e/openapi.json`，透過新增的 `pnpm run openapi:generate` 手動執行；不需啟動伺服器即可取得目前文件內容。輸出位置暫定在 `ya-resource-app-b2e/` 根目錄，尚未決定是否加入 `.gitignore`。計畫文件：`docs/plans/draft/2026-07-29-generate-openapi-json.md`。
 - 新增 OpenAPI 文件（`ya-resource-app-b2e`）：導入 `@asteasolutions/zod-to-openapi`、`swagger-ui-express`、`swagger-parser`，為 `/auth/*`、`/gifs`、`/categories` 產生可互動的 API 文件。
   - 新增 `openapi/registry.js`：`extendZodWithOpenApi(z)` 啟動 + 共用 `OpenAPIRegistry` 單例 + `cookieAuth` security scheme（對應 `requireAuth` 讀取的 `token` httpOnly cookie）。
