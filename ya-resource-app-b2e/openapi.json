@@ -843,6 +843,7 @@
           "Categories"
         ],
         "summary": "列出目前使用者名下所有分類（供前端下拉/自動完成既有分類名稱使用）",
+        "description": "預設分類（isDefault: true）排在最前面，其餘依名稱字母排序",
         "security": [
           {
             "cookieAuth": []

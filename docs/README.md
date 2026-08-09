@@ -1,6 +1,6 @@
 # ya-resource-app
 
-個人開發的全端 monorepo。目前僅 `ya-resource-app-b2e`（後端）有實際內容，`ya-resource-app-f2e`（前端）尚未初始化。
+個人開發的全端 monorepo，包含 `ya-resource-app-b2e`（後端）與 `ya-resource-app-f2e`（前端）。
 
 ## 專案結構
 
@@ -9,11 +9,9 @@ ya-resource-app/
 ├── .gitignore
 ├── CLAUDE.md
 ├── docs/                       # 本文件所在目錄
-└── ya-resource-app-b2e/        # 後端服務（詳見下方）
-    └── ya-resource-app-f2e/    # 前端服務（尚未初始化，目前為空目錄）
+├── ya-resource-app-b2e/        # 後端服務（詳見下方）
+└── ya-resource-app-f2e/        # 前端服務（詳見下方）
 ```
-
-> 注意：`ya-resource-app-f2e/` 與 `ya-resource-app-b2e/` 實際上是同一層的手足目錄，而非巢狀關係，此處僅示意 monorepo 內的兩個子專案。
 
 ## 技術棧
 
@@ -39,7 +37,15 @@ ya-resource-app/
 
 ### 前端（ya-resource-app-f2e）
 
-尚未初始化，技術棧待定。
+| 項目 | 選型 |
+| --- | --- |
+| 建置工具 | Vite 8 |
+| 框架 | React 19 + TypeScript 6 |
+| CSS | Tailwind CSS v4 |
+| UI 元件庫 | shadcn/ui |
+| 路由 | react-router-dom v7 |
+
+已建立登入頁（`/login`）與後台管理頁（`/admin/gifs`，GIF 收藏庫）的畫面骨架，**尚未串接任何 API**。詳見 [ARCHITECTURE.md](./ARCHITECTURE.md#前端ya-resource-app-f2e)。
 
 ## 快速開始
 
@@ -61,7 +67,17 @@ curl http://localhost:3000/test    # 回傳純文字 "respond with a resource"
 
 Discord 登入流程需在瀏覽器開啟 `http://localhost:3000/auth/discord` 手動測試（見 [ARCHITECTURE.md](./ARCHITECTURE.md#認證與授權機制)）。
 
+```bash
+cd ya-resource-app-f2e
+pnpm install
+pnpm dev
+```
+
+前端預設於 `http://localhost:5173` 開啟，畫面骨架已完成但**尚未串接** `b2e` 的 API。
+
 ## 常用指令
+
+### 後端（ya-resource-app-b2e）
 
 | 指令 | 說明 |
 | --- | --- |
@@ -73,6 +89,16 @@ Discord 登入流程需在瀏覽器開啟 `http://localhost:3000/auth/discord` �
 | `pnpm exec prisma studio` | 開啟資料庫瀏覽 GUI（`http://localhost:5555`） |
 | `docker compose up -d` | 啟動本機 PostgreSQL（`docker-compose.yml`，資料存於 named volume `pgdata`） |
 | `docker compose down` | 停止本機 PostgreSQL（不加 `-v` 的話 volume 資料仍保留） |
+
+### 前端（ya-resource-app-f2e）
+
+| 指令 | 說明 |
+| --- | --- |
+| `pnpm install` | 安裝相依套件 |
+| `pnpm dev` | 啟動 Vite 開發伺服器 |
+| `pnpm build` | `tsc -b && vite build` |
+| `pnpm lint` | ESLint |
+| `pnpm preview` | 預覽 production build |
 
 ## 文件索引
 

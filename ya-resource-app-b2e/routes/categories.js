@@ -15,6 +15,7 @@ registry.registerPath({
   path: '/categories',
   tags: ['Categories'],
   summary: '列出目前使用者名下所有分類（供前端下拉/自動完成既有分類名稱使用）',
+  description: '預設分類（isDefault: true）排在最前面，其餘依名稱字母排序',
   security: [{ cookieAuth: [] }],
   responses: {
     200: { description: '成功', content: { 'application/json': { schema: CategoryListSuccessResponseSchema } } },
@@ -23,12 +24,13 @@ registry.registerPath({
 });
 
 // 列出目前使用者名下所有分類（供前端下拉/自動完成既有分類名稱使用）
+// 預設分類（isDefault）排在最前面，其餘依名稱字母排序
 router.get('/', requireAuth, function (req, res, next) {
   const userId = req.user.sub;
 
   prisma.category.findMany({
     where: { userId: userId },
-    orderBy: { name: 'asc' }
+    orderBy: [{ isDefault: 'desc' }, { name: 'asc' }]
   }).then(function (categories) {
     sendSuccess(res, { categories: categories });
   }).catch(next);
