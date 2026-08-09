@@ -7,7 +7,9 @@
     "start": "node ./bin/www",
     "postinstall": "prisma generate",
     "openapi:validate": "node ./scripts/validate-openapi.js",
-    "openapi:generate": "node ./scripts/generate-openapi.js"
+    "openapi:generate": "node ./scripts/generate-openapi.js",
+    "postman:export": "node ./scripts/export-postman.js",
+    "mint-token": "node ./scripts/mint-test-token.js"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
@@ -28,6 +30,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "openapi-to-postmanv2": "^6.3.2",
     "swagger-parser": "^10.0.3"
   }
 }

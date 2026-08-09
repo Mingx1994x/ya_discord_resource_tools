@@ -35,8 +35,13 @@ ya-resource-app-b2e/
 │   └── categories.js            # 掛載於 "/categories"，列出目前使用者的分類
 ├── scripts/
 │   ├── validate-openapi.js      # pnpm run openapi:validate：用 swagger-parser 驗證 openapi/document.js 產生的文件
-│   └── generate-openapi.js      # pnpm run openapi:generate：把 openapi/document.js 產生的文件寫成靜態 openapi.json
+│   ├── generate-openapi.js      # pnpm run openapi:generate：把 openapi/document.js 產生的文件寫成靜態 openapi.json
+│   ├── export-postman.js        # pnpm run postman:export：把 openapi/document.js 產生的文件轉成 Postman collection
+│   └── mint-test-token.js       # pnpm run mint-token：對資料庫裡的 User 簽發測試用 JWT，供 Postman 測試 requireAuth 端點
 ├── openapi.json                  # 由 generate-openapi.js 產生的靜態文件快照（暫定位置，未加入 .gitignore）
+├── postman/                       # export-postman.js 產生 collection.json + 手刻 environment.json，已加入 .gitignore（本機產物，不進版控）
+│   ├── collection.json
+│   └── environment.json
 ├── views/
 │   ├── layout.jade               # 共用 HTML layout，定義 <head> 與 block content
 │   ├── index.jade                # 首頁內容，extends layout
@@ -126,6 +131,16 @@ ya-resource-app-b2e/
 - **`scripts/validate-openapi.js`**：用 `swagger-parser` 的 `SwaggerParser.validate()` 驗證 `openapi/document.js` 產生的文件，透過 `pnpm run openapi:validate` 手動執行。刻意不做成啟動時的強制檢查——專案目前沒有 CI，文件品質檢查不該變成 production 啟動的硬性關卡。
 - **`scripts/generate-openapi.js`**：把 `buildOpenApiDocument()` 的結果以 2 空格縮排寫成靜態檔案 `ya-resource-app-b2e/openapi.json`，透過 `pnpm run openapi:generate` 手動執行；用途是不啟動伺服器也能取得目前文件內容（例如餵給其他工具）。輸出位置暫定在 `ya-resource-app-b2e/` 根目錄，尚未決定是否加入 `.gitignore`——它是可隨時從程式碼重新產生的建置產物，若不重新產生會與最新的 schema/registerPath 定義不同步。
 - **存取權限**：`/openapi.json`、`/api-docs` 皆公開、不限制存取（不加 `requireAuth`）；文件本身不含機密資訊，實際資料仍受各端點既有的 `requireAuth` 保護。
+
+### Postman 匯出
+
+把 `openapi/document.js` 產生的文件轉成可直接匯入 Postman 的 collection/environment，取代原本只能在 Postman App 手動 Import 一次、無法版控分享的做法。
+
+- **`scripts/export-postman.js`**：呼叫 `buildOpenApiDocument()`，就地覆寫回傳文件副本的 `servers` 為 `[{ url: '{{baseUrl}}' }]`（原本的 `servers: [{ url: '/' }]` 對 Swagger UI 沒問題，但 Postman 沒有「目前頁面」這個相對基準可以套用），再用 `openapi-to-postmanv2`（`^6.3.2`，devDependency）的 `convert()` 轉成 Postman Collection v2.1，寫入 `postman/collection.json`，透過 `pnpm run postman:export` 手動執行。
+- **已知轉換限制與修正**：`openapi-to-postmanv2` 會把 OpenAPI 的 `in: cookie` apiKey security scheme（`openapi/registry.js` 的 `cookieAuth`）轉成 Postman 的 `apikey` auth、且固定 `in: header`（Postman 內建的 API Key 驗證類型本身不支援 `cookie` 這個放置位置）；若原樣使用，Postman 實際送出的會是一個叫 `token` 的**header**，而不是 `Cookie` header，`requireAuth` 只認 `req.cookies.token`，兩者對不上，直接用會全部回 `401`。`export-postman.js` 因此在轉換完成後做後處理：拔掉每個 request 自動產生的 `request.auth`（`type: apikey`），改在 collection 層級加一個 `prerequest` script，透過 Postman 內建的 `pm.cookies.jar().set(baseUrl, 'token', token, cb)` API 把 environment 的 `token` 變數設成 `baseUrl` 網域下的 cookie，效果等同瀏覽器登入後拿到的 `token` cookie（比手動在 Headers 分頁塞一個 `Cookie` header 可靠——新版 Postman 會擋掉手動設定的 `Cookie` header）。已用 curl 帶 `Cookie: token=<jwt>` header 對 `/auth/me`、`/gifs`、`/categories` 驗證同一機制皆正確回應（見 [FEATURES.md](./FEATURES.md#postman-匯出)）。
+- **`postman/environment.json`**：手刻，非轉換產生，只涵蓋本機開發（`baseUrl: http://localhost:3000`）；`token` 變數預設空字串，由 `mint-token` 產生的 JWT 手動貼入。
+- **`scripts/mint-test-token.js`**：直接 import `lib/jwt.js` 的 `signToken()`，對資料庫裡一個真實存在的 `User`（`pnpm run mint-token [discordId]`，不帶參數則取第一筆）簽發合法 JWT 印出，取代「開瀏覽器走 OAuth → DevTools 複製 cookie」的手動流程；`httpOnly` 只擋瀏覽器 JS 讀 `document.cookie`，不擋 Postman 的 cookie jar API 或 curl 手動帶 `Cookie` header。**僅供本機開發使用**：這支 script 能對資料庫裡任何一個使用者簽出合法 token，等同取得該使用者完整權限，絕不可對正式環境（Render）的 `JWT_SECRET` 執行。
+- **版控範圍**：`postman/collection.json`、`postman/environment.json` 皆已加入 `.gitignore`——`collection.json` 可隨時用 `pnpm run postman:export` 從程式碼重新產生，`environment.json` 雖是手刻但只含固定的本機值與空白 `token`，不含機密，仍決定比照 `docs/notes/`／`docs/plans/` 的既有慣例（本機輔助產物不進版控）處理。`scripts/export-postman.js`、`scripts/mint-test-token.js` 兩支 script 本身照常進版控。
 
 ## 認證與授權機制
 

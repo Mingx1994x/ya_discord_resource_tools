@@ -116,6 +116,27 @@
 - **驗證方式**：`pnpm run openapi:validate`（`scripts/validate-openapi.js`，用 `swagger-parser` 驗證文件符合 OpenAPI 3.0 schema）於本機手動執行，尚未接入啟動流程或 CI（專案目前無測試框架/CI，見 [TESTING.md](./TESTING.md)）。
 - **靜態文件匯出**：`pnpm run openapi:generate`（`scripts/generate-openapi.js`）把文件寫成靜態檔案 `ya-resource-app-b2e/openapi.json`，不需啟動伺服器即可取得目前文件內容；輸出位置暫定，尚未決定是否加入版控。
 
+## Postman 匯出 — 已完成
+
+- **檔案**：`scripts/export-postman.js` + `scripts/mint-test-token.js`，`package.json` 新增 `postman:export`／`mint-token` script，新增 `postman/`（`.gitignore`，本機產物不進版控）。
+- **技術選型**：`openapi-to-postmanv2`（`^6.3.2`，Postman 官方 OSS，使用者指定），把既有的 `openapi/document.js` 轉成 Postman Collection v2.1，取代原本只能在 Postman App 手動 Import 一次、無法版控分享的做法。技術細節見 [ARCHITECTURE.md「Postman 匯出」](./ARCHITECTURE.md#postman-匯出)。
+- **背景**：`/openapi.json`、`/api-docs` 已經有機器可讀的 API 文件，但實際拿去 Postman 測試時，每次都要重新手動 Import，且無法把「已經設定好、可直接用」的狀態分享給未來可能加入的協作者。
+
+### `pnpm run postman:export`
+
+- **行為**：呼叫 `buildOpenApiDocument()`，覆寫文件副本的 `servers` 為 `{{baseUrl}}`，轉換後對每個 request 的 auth 設定做後處理（詳見下方「已知限制」），寫成 `postman/collection.json`。
+- **已知限制與修正**：`openapi-to-postmanv2` 把 `cookieAuth`（`in: cookie` 的 apiKey scheme）轉成 Postman 的 `apikey` auth 且固定 `in: header`，實際會送出一個叫 `token` 的 header 而非 `Cookie` header，跟 `requireAuth` 讀 `req.cookies.token` 對不上，直接用會全部 `401`。已在 script 內後處理修正：拔掉每個 request 錯誤的 `auth` 設定，改用 collection 層級的 `prerequest` script 呼叫 Postman 內建的 `pm.cookies.jar().set(...)`，把 environment 的 `token` 變數設成 `baseUrl` 網域下的 cookie，效果等同真的登入過。
+- **手動驗證**：用 curl 帶 `Cookie: token=<mint-token 產生的 JWT>` 對 `GET /auth/me`、`GET /gifs`、`GET /categories` 皆回 `200` 且資料正確，不帶 cookie 則回 `401`，確認 collection 依賴的底層驗證機制正確無誤。
+
+### `postman/environment.json`
+
+- **行為**：手刻（非轉換產生），只涵蓋本機開發，內含 `baseUrl`（`http://localhost:3000`）與 `token`（預設空字串，由 `mint-token` 產生的 JWT 手動貼入）兩個變數。
+
+### `pnpm run mint-token [discordId]`
+
+- **行為**：直接呼叫 `lib/jwt.js` 的 `signToken()`，對資料庫裡一個真實存在的 `User`（帶 `discordId` 參數則指定使用者，否則取 `prisma.user.findFirst()`）簽發合法 JWT 並印出，貼進 Postman environment 的 `token` 變數即可測試需要登入的端點，不必每次都開瀏覽器走一次 Discord OAuth。
+- **已知限制**：僅供本機開發使用，能對資料庫裡任何一個使用者簽出合法 token（等同取得該使用者完整權限），**絕不可對正式環境（Render）的 `JWT_SECRET` 執行**；需要本機 Postgres 已啟動，且至少有一名使用者透過 `/auth/discord` 登入過。
+
 ## 尚未開發
 
 - **Phase 2（GIF 收藏庫）**：公開瀏覽其他使用者已上架（`isPublished: true`）且未被管理者封鎖（`isBlocked: false`）的 GIF；把別人已上架的 GIF 收藏進自己的庫（新增一筆指向同一個 `Gif.id` 的 `GifFavorite`，不複製 Gif 資料）；管理者封鎖 GIF 的 `requireAdmin` 端點（`User.role` 欄位已就緒，尚無中介層/端點）
